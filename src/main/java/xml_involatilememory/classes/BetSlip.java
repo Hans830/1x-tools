@@ -1,0 +1,128 @@
+package xml_involatilememory.classes;
+
+import java.time.Instant;
+import java.util.*;
+
+public class BetSlip {
+    private Instant timeStamp;
+    private final TreeSet<EventInformation> events=new TreeSet<>();
+    private double stake=-1;
+    private double multiplier=-1.0;
+
+    public BetSlip(){
+    }
+    public BetSlip(Set<EventInformation> events) {
+        Null.checkNull(events);
+        this.addEvents(events);
+    }
+    public BetSlip(Set<EventInformation> events, double stake) {
+        this(events);
+        setStake(stake);
+    }
+
+    private static double round(double value, int decimalPlaces){
+        return MultiplierStakeHandler.round(value, decimalPlaces);
+    }
+
+    private void addEvent(EventInformation event){
+        Null.checkNull(event);
+        if(!events.add(event)) {
+            return;
+        }
+        if(multiplier==-1){
+            multiplier=event.getMultiplier();
+        }else {
+            multiplier=round(multiplier*event.getMultiplier(),3);
+        }
+    }
+
+    public void addEvents(Collection<EventInformation> events){
+        Null.checkNull(events);
+        addEvents(events.toArray(new EventInformation[0]));
+    }
+
+    public void addEvents(EventInformation... events){
+        Null.checkNull(events);
+        Arrays.stream(events).forEach(this::addEvent);
+    }
+
+    public double getMultiplier() {
+        if(multiplier<0){
+            throw new IllegalStateException("multiplier: "+multiplier);
+        }
+        return multiplier;
+    }
+
+    public void setStake(double stake) {
+        if (stake < 0) throw new IllegalArgumentException("Stake must be >= 0");
+        this.stake = round(stake,2);
+    }
+
+    public Set<EventInformation> getEvents() {
+        return Set.copyOf(this.events);
+    }
+
+    public double getStake() {
+        return stake;
+    }
+
+    @Override
+    public String toString() {
+
+        return "Events: "+this.events+
+                "\nMultiplier: "+this.getMultiplier()+
+                "\nStake: "+this.getStake();
+    }
+
+    public static double totalStake(List<BetSlip> betSlips) {
+        if (betSlips == null) throw new NullPointerException("betSlips must not be null");
+        double output=0;
+        for(BetSlip bs:betSlips){
+            output+=bs.getStake();
+        }
+        return output;
+    }
+
+    private int eventNameIndex(MatchEvent event){
+        return Arrays.stream(EventName.values()).toList().indexOf(event.getName());
+    }
+    private double betSleepPositionDeterminant(int numberOfEvents){
+        double mostValuablePosition=numberOfEvents-1;
+        double determinant=0;
+        for(int evenNameIndex: this.events.stream().map(eventInformation -> this.eventNameIndex(eventInformation.getEvent())).toList()){
+            determinant+=(evenNameIndex*Math.pow(2,mostValuablePosition));
+            mostValuablePosition--;
+        }
+        if(mostValuablePosition<-1){
+            throw new RuntimeException();
+        }
+        return determinant;
+    }
+
+    public static Comparator<BetSlip> getComparator(){
+        return BetSlip::compare;
+    }
+
+    public static int compare(BetSlip a,BetSlip b){
+        int numberOfEvents=Math.min(a.getEvents().size(),b.getEvents().size());
+        if(numberOfEvents==0){
+            return (a.getEvents().isEmpty() && b.getEvents().isEmpty())?0:(a.getEvents().isEmpty())?-1:1;
+        }
+        Comparator<BetSlip> betSlipComparator = Comparator.comparing(betSlip -> new ArrayList<>(betSlip.getEvents()).getFirst().getEvent());
+        
+        for(int i=1;i<numberOfEvents;i++){
+            int finalI = i;
+            betSlipComparator = betSlipComparator.thenComparing(betSlip -> new ArrayList<>(betSlip.getEvents()).get(finalI).getEvent());
+        }
+
+        return betSlipComparator.compare(a,b);
+        
+    }
+
+    public double getPayout() {
+        if(getStake()<0 || getMultiplier()<0){
+            return -1;
+        }
+        return  MultiplierStakeHandler.round(getStake()*getMultiplier(),2);
+    }
+}

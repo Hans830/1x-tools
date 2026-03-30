@@ -1,0 +1,6 @@
+-- Paths for reading ---
+C:\Users\lando\IdeaProjects\Betting\src\main\resources
+C:\Users\lando\IdeaProjects\Betting
+--Paths for chimpcamp ---
+C:\Users\lando\IdeaProjects\Betting\src\main\resources
+C:\Users\lando\IdeaProjects\Chimpcharm

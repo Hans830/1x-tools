@@ -1,0 +1,34 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+SC Braga vs Betis Sevilla; 2.673 3.324 3.03
+#FC Barcelona vs Atletico Madrid; 1,564 5,15 5,5
+San Antonio Spurs vs Portland Trail Blazers; 1,679 e2 2,354
+Paris SG vs FC Liverpool; 1,834 4,23 4,28
+###
+Slips: 
+---0Events: [Paris SG vs FC Liverpool HOME_WIN 1.834, SC Braga vs Betis Sevilla HOME_WIN 2.673, San Antonio Spurs vs Portland Trail Blazers AWAY_WIN 2.354]
+Multiplier: 11.539
+Stake: 50000.0
+---1Events: [Paris SG vs FC Liverpool HOME_WIN 1.834, SC Braga vs Betis Sevilla HOME_WIN 2.673, San Antonio Spurs vs Portland Trail Blazers HOME_WIN 1.679]
+Multiplier: 8.231
+Stake: 70094.76
+2Events: [Paris SG vs FC Liverpool AWAY_WIN 4.28]
+Multiplier: 4.28
+Stake: 134801.4
+---3Events: [Paris SG vs FC Liverpool HOME_WIN 1.834, SC Braga vs Betis Sevilla AWAY_WIN 3.03]--
+Multiplier: 5.557
+Stake: 103824.01
+---4Events: [Paris SG vs FC Liverpool HOME_WIN 1.834, SC Braga vs Betis Sevilla DRAW 3.324]
+Multiplier: 6.096
+Stake: 94644.03
+5Events: [Paris SG vs FC Liverpool DRAW 4.23]
+Multiplier: 4.23
+Stake: 136394.8
+
+Total stake: 589759.0
+Total stake from account balance: 539759.0
+Expected payout: 576950.0
+Profit (%): -0.021719039926298752
+Profit: 37191.0 ~ 37191.0
+Payout: 527293.3690000578
+###
