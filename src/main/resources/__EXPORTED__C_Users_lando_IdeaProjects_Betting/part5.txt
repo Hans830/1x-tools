@@ -1,0 +1,837 @@
+                                    System.out.println("Bonus Slip: "+bonusSlip+"\n");
+                            
+                                    summary=summary.stream().sorted(BetSlip.compare()).toList();
+                                    AtomicInteger index= new AtomicInteger();
+                                    summary.forEach((bs)->System.out.println(index.getAndIncrement() +": "+ bs));
+                            
+                            
+                                    System.out.println();
+                                    System.out.println("Percentage Gain summary: "+ ArbitrageMixer.getGain(summary)*100);
+                                    System.out.println("Total stake: "+BetSlip.totalStake(summary));
+                                    System.out.println("Total payout: "+summary.stream().findAny().map(slip-> slip.getStake()* slip.getMultiplier()).orElseThrow());
+                            
+                            
+                            
+                                }
+                            
+                                public static FootBallMatch createMatch(Team home,Team Away,List<Double> multipliers, List<MatchEvent> events){
+                                    if(multipliers.size()!=events.size()){
+                                        throw new IllegalArgumentException("event size: "+events.size()+" multiplier size: "+multipliers.size());
+                                    }
+                                    FootBallMatch match=new FootBallMatch(home,Away);
+                                    for(int i=0;i<multipliers.size();i++){
+                                        match.addEventInfo(events.get(i),multipliers.get(i));
+                                    }
+                                    return match;
+                                }
+                            
+                            
+                            }
+                        }
+                        Match.java {
+                            package xml_involatilememory.classes;
+                            
+                            import java.time.Instant;
+                            import java.util.Collection;
+                            import java.util.Comparator;
+                            import java.util.List;
+                            import java.util.Set;
+                            
+                            public interface Match {
+                                String asString();
+                                Set<EventInformation> getInfoAllEvents(Set<MatchEvent> EventNames) throws Exception;
+                                Status getStatus(MatchEvent eventName) throws Exception;
+                            
+                                List<Double> getMultipliers(Collection<MatchEvent> events) throws Exception;
+                                List<Double> getMultipliers(MatchEvent... eventName) throws Exception;
+                            
+                                boolean hasEvent(MatchEvent event);
+                                Set<EventInformation> getInfoAllEvents();
+                                void addEventInfo(MatchEvent event, double multiplier);
+                            
+                                void setEndTime(Instant endTime);
+                            
+                                Instant getStartTime();
+                                Instant getEndTime();
+                            
+                                Comparator<Match> isBefore=(a,b)->{
+                                        if(a.getEndTime().isBefore(b.getStartTime())){
+                                            return -1;
+                                        }
+                                        if(b.getEndTime().isBefore(a.getStartTime())){
+                                            return 1;
+                                        }
+                                        return 0;
+                                    };
+                            
+                            
+                                int getDurationionInSeconds();
+                                boolean hasStarted();
+                                boolean hasFinished();
+                                default boolean isLife(){
+                                    return hasStarted() && !hasFinished();
+                                }
+                            
+                            }
+                        }
+                        MatchEvent.java {
+                            package xml_involatilememory.classes;
+                            
+                            import java.util.*;
+                            
+                            public class MatchEvent{
+                            
+                                private final String name;
+                                private final Set<MatchEvent> mutuallyExclusiveEvents = new HashSet<>();
+                            
+                                public MatchEvent(String name) {
+                                    Null.checkNull(name);
+                                    this.name = name;
+                                    this.addMutuallyExclusiveEvents(mutuallyExclusiveEvents.toArray(new MatchEvent[0]));
+                                }
+                            
+                                /**
+                                 * Makes this event mutually exclusive to each event on a list of event and vice versa
+                                 * @param events the list of events which will be mutually exclusive to this event
+                                 */
+                                public void addMutuallyExclusiveEvents(MatchEvent... events){
+                                    if(Arrays.stream(events).toList().contains(this)){
+                                        throw new IllegalArgumentException("The list of events, "+events+" contains this event");
+                                    }
+                                    this.mutuallyExclusiveEvents.addAll(List.of(events));
+                                    for(MatchEvent event:events){
+                                        if(!event.isMutuallyExclusiveTo(this)){
+                                            event.addMutuallyExclusiveEvents(this);
+                                        }
+                                    }
+                                }
+                            
+                                /**
+                                 * Checks if all elements in a list of events are mutually exclusive to each other
+                                 */
+                                public static boolean areMutuallyExclusive(Set<MatchEvent> events){
+                                    Null.checkNull(events);
+                                    for(MatchEvent testEvent:events){
+                                        for(MatchEvent controlEvent: events){
+                                            if(testEvent!=controlEvent){
+                                                if(!controlEvent.isMutuallyExclusiveTo(testEvent)){
+                                                    return false;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    return true;
+                                }
+                            
+                                /**
+                                 * Makes all the events in a list of events mutually exclusive to each other
+                                 * @param events list of events to be checked
+                                 */
+                            
+                                public static void makeMutuallyExclusiveEvents(Set<MatchEvent> events) {
+                                    Null.checkNull(events);
+                            
+                                    for(MatchEvent event:events){
+                                        List<MatchEvent> temp=new ArrayList<>(events);
+                                        temp.remove(event);
+                                        event.addMutuallyExclusiveEvents(temp.toArray(new MatchEvent[0]));
+                                    }
+                                }
+                            
+                                @Override
+                                public int hashCode() {
+                                    return Objects.hash(getName().toLowerCase());
+                                }
+                            
+                                @Override
+                                public boolean equals(Object o) {
+                                    if (o == null || getClass() != o.getClass()) return false;
+                                    MatchEvent other = (MatchEvent) o;
+                                    return this.getName().equalsIgnoreCase(other.getName());
+                                }
+                            
+                                //---------------------getter and setter-------------------
+                            
+                            
+                            
+                                public boolean isMutuallyExclusiveTo(Collection<MatchEvent> events){
+                                    return events.stream().allMatch(this::isMutuallyExclusiveTo);
+                            
+                                }
+                                public boolean isMutuallyExclusiveTo(MatchEvent event){
+                                    return this.mutuallyExclusiveEvents.contains(event);
+                                }
+                                public boolean isMutuallyExclusiveTo(MatchEvent... events){
+                                    return isMutuallyExclusiveTo(Arrays.stream(events).toList());
+                                }
+                            
+                                public String getName() {
+                                    return name;
+                                }
+                            
+                                    @Override
+                                public String toString() {
+                                    return getName() ;
+                                }
+                            
+                            
+                                public List<MatchEvent> getMutuallyExclusiveEvents() {
+                                    return List.copyOf(mutuallyExclusiveEvents);
+                                }
+                            
+                                public interface StatusPredicate{
+                                    Status getStatuts(Match match,MatchEvent event);
+                                }
+                            
+                            }
+                        }
+                        MultiplierStakeHandler.java {
+                            package xml_involatilememory.classes;
+                            
+                            import java.util.ArrayList;
+                            import java.util.List;
+                            
+                            public class MultiplierStakeHandler
+                            {
+                                /**
+                                 * This method generates random multiplier such that, if any stake is divided amongst those odds, such that no matter
+                                 * which multiplier is chosen multiplier * dividend will give an amount + a gain (or loss if gain is negative)
+                                 * @param number number of multipliers to be generated
+                                 * @param gain the percentage increase or drop of the initial sum of money (not dividend)
+                                 * @param max the max value of a multiplier. Doesn't apply for the last multiplier
+                                 * @return a list of the randomly made multipliers
+                                 */
+                                public static List<Double> generateMultiplier(int number, double gain,double mini, double max){
+                            
+                                    final int DECIMAL_PLACES=3;
+                                    double inverseSum=1/(1+gain);
+                                    double min = 1/inverseSum;
+                                    double randomMultiplier;
+                                    List<Double> multipliers=new ArrayList<>();
+                                    for(;number>1;number--) {
+                                        do {
+                                            if(min>max){
+                                                randomMultiplier=round(min+Math.random(),DECIMAL_PLACES);
+                                            }else {
+                                                randomMultiplier = round(((Math.random() * (max - min)) + min),DECIMAL_PLACES);
+                                            }
+                                        }while (randomMultiplier<=min);
+                                        multipliers.add(randomMultiplier);
+                                        inverseSum-=(1/randomMultiplier);
+                                        min = 1/inverseSum;
+                                    }
+                                    if(number==1){
+                                        multipliers.add(round( 1/inverseSum,DECIMAL_PLACES));
+                                    }
+                                    return multipliers;
+                            
+                            
+                                }
+                            
+                                private static double round(double value, int decimalPlaces){
+                                    final double SHIFT= Math.pow(10,decimalPlaces);
+                                    return Math.round(value*SHIFT)/SHIFT;
+                                }
+                            }
+                        }
+                        Null.java {
+                            package xml_involatilememory.classes;
+                            
+                            import java.util.Arrays;
+                            import java.util.Collection;
+                            import java.util.stream.Collectors;
+                            
+                            public class Null {
+                            
+                                public static void areEmpty(Collection<?>... collections){
+                                    checkNull1(collections);
+                                    for(Collection<?> c:collections){
+                                        checkNull1(c);
+                                        if(c.isEmpty()){
+                                            throw new IllegalArgumentException(c+" is empty");
+                                        }
+                                    }
+                                }
+                            
+                                    @SafeVarargs
+                                public static  <T> void checkNull(T... objects){
+                                    checkNull(Arrays.stream(objects).collect(Collectors.toList()));
+                                }
+                            
+                                public static  <T> void checkNull(Collection<T> objects){
+                                    checkNull1(objects);
+                                    for(Object t:objects){
+                                        checkNull1(t);
+                                        if(t instanceof Collection<?> collection){
+                                            checkNull(collection);
+                                        }
+                                    }
+                                }
+                            
+                                public static  <T> void checkNull1(T object){
+                                    if(object==null){
+                                        throw new NullPointerException(object+"");
+                                    }
+                                }
+                            
+                            
+                            
+                            
+                            }
+                        }
+                        Status.java {
+                            package xml_involatilememory.classes;
+                            
+                            public enum Status {
+                                WIN,LOSS,PENDING
+                            }
+                        }
+                        Team.java {
+                            package xml_involatilememory.classes;
+                            
+                            public interface Team {
+                            
+                                Team DEFAULT_HOME = () -> "HOME";
+                                Team DEFAULT_AWAY = () -> "AWAY";
+                                String getTeamName();
+                            }
+                        }
+                        TimeBaseBonusRetriever.java {
+                            package xml_involatilememory.classes;
+                            
+                            import java.util.*;
+                            import java.util.function.Predicate;
+                            
+                            public class TimeBaseBonusRetriever{
+                            
+                            
+                            
+                            
+                                public static double getGain(List<BetSlip> betSlips) {
+                                    return 0;
+                                }
+                            
+                            
+                                public static void setStakes(double bonusStake, List<BetSlip> betSlips, Predicate<BetSlip> bonusPredicate) {
+                            
+                                }
+                              /**
+                                 * Creates n extra bet slips with the matches and events on the bonus slip as reference. n is the number of independent outcomes in the
+                                 * bonus bet slip. It is assumed that the matches on
+                                 * the bonus slip are all well spaced apart. These slips are meant to be staked on 1 after the other when.
+                                 * So the n bet slips are meant to be templates in case an event on the bonus bet slip doesn't win and every until now bet on a bonus retriever
+                                 * slip has lost. Then the amount bet on the nth slip is adjusted such that all the money lost is won back.
+                                 * Note the odds of the bonus retriever slips can change. So one must pay attention
+                                 * @return the retriever slips and the bonus slip itSelf.
+                                 */
+                                public static List<BetSlip> createBetSlips(Set<Set<EventInformation>> setsOfEventsFromDifMatches, Predicate<EventInformation> predicate){
+                                    BetSlip bonusSlip=createBonusSlip(predicate,setsOfEventsFromDifMatches);
+                                    List<BetSlip> betSlips = new ArrayList<>();
+                                    setsOfEventsFromDifMatches.forEach(set-> {
+                                        int initialSize = set.size();
+                                        new HashSet<>(set).forEach(eventInformation -> {
+                                                    if (bonusSlip.getEvents().contains(eventInformation)) {
+                                                        set.remove(eventInformation);
+                                                    }else {
+                                                        betSlips.add(new BetSlip(Set.of(eventInformation)));
+                                                    }
+                                                }
+                                        );
+                                        if (set.size() - initialSize != 1) {
+                                            throw new IllegalStateException("More than one element was removed from " + set);
+                                        }
+                            
+                                    });
+                                    return betSlips;
+                                }
+                            
+                                /**
+                                 * sets the stake on a list of bonusSlips created by the
+                                 * @param bonus
+                                 * @param bonusSlip
+                                 * @param betSlips
+                                 */
+                                public static void setStakes(double bonus, BetSlip bonusSlip, Set<BetSlip> betSlips){
+                                    Null.checkNull(bonusSlip,bonusSlip);
+                                    Null.areEmpty(betSlips);
+                                    betSlips=new HashSet<>(betSlips);
+                                    betSlips.remove(bonusSlip);
+                                    List<EventInformation> events=betSlips.stream().
+                                            flatMap(betSlip -> betSlip.getEvents().stream()).
+                                            toList();
+                                    bonusSlip.setStake(bonus);
+                                    double totalStaked = bonus;
+                                    double recoveryStake;//the amount staked to recover what has been lost
+                                    List<BetSlip> betSlipsN;//the betslips whith the events mutually exclusive to the nth playing match
+                                    double gain;
+                                    List<EventInformation> sortEvents=bonusSlip.getEvents().
+                                            stream().
+                                            sorted((a,b)-> Match.isBefore.compare(a.getMatch(),b.getMatch())).
+                                            toList();
+                                    for(EventInformation eI: sortEvents){
+                                        //get the events which are mutually exclusive the match at the nth position in oder of the events in the bonus slip
+                                        //bet slips should have only mutually exclusive events of one match
+                                        betSlipsN=betSlips.stream().filter(betslip-> eI.getEvent().isMutuallyExclusiveTo(betslip.getEvents().stream().map(EventInformation::getEvent).toList())).toList();
+                                        //calculate the gain which can be made from arbitrage of those events
+                                        gain=ArbitrageMixer.calculateGain(betSlipsN.stream().map(BetSlip::getMultiplier).toList());
+                                        if(gain<=0){
+                                            throw new IllegalArgumentException("It is not possible to make profit with this list of tickets");
+                                        }
+                                        //calculate total output such that the gain is the total amount staked sofar
+                                        recoveryStake=totalStaked/gain;
+                                        //Set stakes based on desired output
+                                        ArbitrageMixer.setBetSlipStakesBasedOnTotalStake(recoveryStake,betSlipsN,BetSlip::getMultiplier,BetSlip::setStake);
+                                        //refresh the total amount which has been staked
+                                        totalStaked+=recoveryStake;
+                                    }
+                                }
+                            
+                            
+                                public static List<BetSlip> createBetSlips(BetSlip bonusSlip, List<? extends Match> matches, List<MatchEvent> events) {
+                                    Null.checkNull(bonusSlip,matches,events,matches.stream().map(match -> List.of(match.getStartTime(),match.getEndTime())).toList());
+                            
+                                    matches= matches.stream().sorted(Match.isBefore).toList();
+                                    for(int i=0;i<matches.size()-1;i++){
+                                        if(Match.isBefore.compare(matches.get(i),matches.get(i+1))==0){
+                                            throw new IllegalArgumentException("The matches: "+ matches.get(i) +" and "+matches.get(i)+" over lap ");
+                                        }
+                                    }
+                                    List<BetSlip> betSlips=new ArrayList<>();
+                                    betSlips.add(bonusSlip);
+                                    BetSlip temp;
+                                    Match currentMatch;
+                                    for(EventInformation event:bonusSlip.getEvents()){
+                                        currentMatch=event.getMatch();
+                                        for(MatchEvent name: events){
+                                            if(name == event.getEvent()){
+                                                continue;
+                                            }
+                                            temp=new BetSlip();
+                                            try {
+                                                temp.addEvents(currentMatch.getInfoAllEvents(Set.of(name)));
+                                            } catch (Exception e) {
+                                                throw new RuntimeException(e);
+                                            }
+                                            betSlips.add(temp);
+                                        }
+                                    }
+                            
+                                    return betSlips;
+                                }
+                            
+                            
+                                /**
+                                 * Creates a bet slip with the minimum event from each set which is valid for the given predicate
+                                 * @param eventValid The condition each event in the slip must fulfill
+                                 * @param setsOfEventsFromDifMatches the set of sets of the events from the different matches
+                                 * @return the bonus slip
+                                 */
+                                 public static BetSlip createBonusSlip(Predicate<EventInformation> eventValid, Set<Set<EventInformation>> setsOfEventsFromDifMatches){
+                                    Null.checkNull(eventValid,setsOfEventsFromDifMatches);
+                                    Null.areEmpty(setsOfEventsFromDifMatches);
+                                    //check if the events in each set come from the same match
+                                    setsOfEventsFromDifMatches.forEach(set-> {
+                                                //get match of the first element of the set
+                                                Match controlMatch = set.toArray(new EventInformation[0])[0].getMatch();
+                                                set.forEach(eI -> {
+                                                            if (Objects.equals(controlMatch, eI.getMatch())) {
+                                                                throw new IllegalArgumentException("The event " + eI + " isn't from the same match as other events in the set " + set);
+                                                            }
+                                                        }
+                                                );
+                                            }
+                                    );
+                            
+                                    BetSlip betSlip=new BetSlip();
+                                    for(Set<EventInformation> eventsFromCurrentMatch: setsOfEventsFromDifMatches){
+                                        //For each set of events from a match
+                                        betSlip.addEvents(eventsFromCurrentMatch.stream().filter(eventValid).min(Comparator.comparingDouble(EventInformation::getMultiplier)).orElseThrow());
+                                    }
+                                    return betSlip;
+                                }
+                            
+                                private static EventInformation getMostSuitableEvent(Predicate<EventInformation> eventValid, Match match, List<MatchEvent> eventNames){
+                                    Null.checkNull(eventValid,match,eventNames);
+                                    return eventNames.stream().
+                                            map(name->{
+                                                if(!match.hasEvent(name)){
+                                                    throw new IllegalArgumentException(match+" does not have the event "+name);
+                                                }
+                                                try {
+                                                    return match.getInfoAllEvents(Set.of(name)).stream().toList().getFirst();
+                                                } catch (Exception e) {
+                                                    throw new RuntimeException(e);
+                                                }
+                                            }).
+                                            filter(eventValid).
+                                            min(Comparator.comparingDouble(EventInformation::getMultiplier)).orElseThrow();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            resources {
+                multipliers {
+                    2,26 3.38 2.986
+                    1,35 1,59
+                }
+                paths.txt {
+                    -- Paths for reading ---
+                    C:\Users\lando\IdeaProjects\Betting\src\main\resources
+                    C:\Users\lando\IdeaProjects\Betting
+                    --Paths for chimpcamp ---
+                    C:\Users\lando\IdeaProjects\Betting\src\main\resources
+                    C:\Users\lando\IdeaProjects\Chimpcharm
+                }
+                xml_involatilememory {
+                    betting {
+                        hello-view.fxml {
+                            <?xml version="1.0" encoding="UTF-8"?>
+                            
+                            <?import javafx.geometry.Insets?>
+                            <?import javafx.scene.control.Label?>
+                            <?import javafx.scene.layout.VBox?>
+                            
+                            <?import javafx.scene.control.Button?>
+                            <VBox alignment="CENTER" spacing="20.0" xmlns:fx="http://javafx.com/fxml"
+                                  fx:controller="xml_involatilememory.betting.HelloController">
+                                <padding>
+                                    <Insets bottom="20.0" left="20.0" right="20.0" top="20.0"/>
+                                </padding>
+                            
+                                <Label fx:id="welcomeText"/>
+                                <Button text="Hello!" onAction="#onHelloButtonClick"/>
+                            </VBox>
+                        }
+                    }
+                }
+            }
+        }
+        test {
+            java {
+                xml_involatilememory {
+                    classes {
+                        HelpClasse {
+                            FolderContentExporterTest.java {
+                                package xml_involatilememory.classes.HelpClasse;
+                                
+                                import org.junit.jupiter.api.Test;
+                                import xml_involatilememory.HelpClasse.FolderContentExporter;
+                                
+                                import java.nio.file.Files;
+                                import java.nio.file.Path;
+                                
+                                import static org.junit.jupiter.api.Assertions.*;
+                                
+                                class FolderContentExporterTest {
+                                
+                                    @Test
+                                    void refreshExport_shouldCreateSummaryAndChunks() throws Exception {
+                                        Path tempRoot = Files.createTempDirectory("betting-exporter-test");
+                                        Path source = tempRoot.resolve("source");
+                                        Path destination = tempRoot.resolve("out");
+                                        Files.createDirectories(source);
+                                        Files.writeString(source.resolve("a.txt"), "hello\nworld");
+                                        Files.createDirectories(source.resolve("nested"));
+                                        Files.writeString(source.resolve("nested").resolve("b.txt"), "content");
+                                
+                                        FolderContentExporter.refreshExport(source, destination);
+                                
+                                        Path exportFolder = Files.list(destination).findFirst().orElseThrow();
+                                        assertTrue(Files.exists(exportFolder.resolve("summary.txt")));
+                                        assertTrue(Files.exists(exportFolder.resolve("part1.txt")));
+                                
+                                        String summary = Files.readString(exportFolder.resolve("summary.txt"));
+                                        assertTrue(summary.contains("a.txt"));
+                                        assertTrue(summary.contains("nested"));
+                                        assertTrue(summary.contains("b.txt"));
+                                    }
+                                }
+                            }
+                            FolderWriterTest.java {
+                                package xml_involatilememory.classes.HelpClasse;
+                                
+                                import org.junit.jupiter.api.Test;
+                                import xml_involatilememory.HelpClasse.FolderWriter;
+                                
+                                import java.nio.file.Files;
+                                import java.nio.file.Path;
+                                import java.util.List;
+                                
+                                import static org.junit.jupiter.api.Assertions.*;
+                                
+                                class FolderWriterTest {
+                                
+                                    @Test
+                                    void rebuildFromLines_shouldCreateFolderAndFiles() throws Exception {
+                                        Path tempRoot = Files.createTempDirectory("betting-writer-test");
+                                        Path targetRoot = tempRoot.resolve("rebuilt");
+                                
+                                        List<String> lines = List.of(
+                                                targetRoot.toString() + " {",
+                                                "    file1.txt {",
+                                                "        hello",
+                                                "        world",
+                                                "    }",
+                                                "    nested {",
+                                                "        file2.txt {",
+                                                "            inside",
+                                                "        }",
+                                                "    }",
+                                                "}"
+                                        );
+                                
+                                        FolderWriter.rebuildFromLines(lines);
+                                
+                                        assertTrue(Files.exists(targetRoot));
+                                        assertEquals("hello\nworld\n", Files.readString(targetRoot.resolve("file1.txt")));
+                                        assertEquals("inside\n", Files.readString(targetRoot.resolve("nested").resolve("file2.txt")));
+                                    }
+                                
+                                    @Test
+                                    void rebuildFromExport_shouldReadSummaryFile() throws Exception {
+                                        Path tempRoot = Files.createTempDirectory("betting-writer-summary");
+                                        Path exportDir = tempRoot.resolve("export");
+                                        Path rebuilt = tempRoot.resolve("project");
+                                        Files.createDirectories(exportDir);
+                                
+                                        Files.write(exportDir.resolve("summary.txt"), List.of(
+                                                rebuilt.toString() + " {",
+                                                "    note.txt {",
+                                                "        test",
+                                                "    }",
+                                                "}"
+                                        ));
+                                
+                                        FolderWriter.rebuildFromExport(exportDir);
+                                
+                                        assertEquals("test\n", Files.readString(rebuilt.resolve("note.txt")));
+                                    }
+                                }
+                            }
+                            MainHelpTest.java {
+                                package xml_involatilememory.classes.HelpClasse;
+                                
+                                import org.junit.jupiter.api.Test;
+                                import xml_involatilememory.HelpClasse.MainHelp;
+                                
+                                import java.util.List;
+                                
+                                import static org.junit.jupiter.api.Assertions.*;
+                                
+                                class MainHelpTest {
+                                
+                                    @Test
+                                    void parseOddsLine_shouldParseSpacesAndCommas() {
+                                        List<Double> odds = MainHelp.parseOddsLine("2,26 3.38 2.986");
+                                        assertEquals(List.of(2.26, 3.38, 2.986), odds);
+                                    }
+                                
+                                    @Test
+                                    void parseOddsLine_shouldIgnoreCommentTail() {
+                                        List<Double> odds = MainHelp.parseOddsLine("2.1 3.5 # comment");
+                                        assertEquals(List.of(2.1, 3.5), odds);
+                                    }
+                                
+                                    @Test
+                                    void parseOddsLine_shouldReturnEmptyListForBlankInput() {
+                                        assertTrue(MainHelp.parseOddsLine("   ").isEmpty());
+                                    }
+                                
+                                    @Test
+                                    void parseOddsLine_shouldRejectNull() {
+                                        assertThrows(NullPointerException.class, () -> MainHelp.parseOddsLine(null));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            resources {
+                xml_involatilememory {
+                    classes {
+                    }
+                }
+            }
+        }
+    }
+    target {
+        classes {
+            module-info.class {
+                [Could not read file content]
+            }
+            multipliers {
+                2,26 3.38 2.986
+                1,35 1,59
+            }
+            paths.txt {
+                -- Paths for reading ---
+                C:\Users\lando\IdeaProjects\Betting\src\main\resources
+                C:\Users\lando\IdeaProjects\Betting
+                --Paths for chimpcamp ---
+                C:\Users\lando\IdeaProjects\Betting\src\main\resources
+                C:\Users\lando\IdeaProjects\Chimpcharm
+            }
+            xml_involatilememory {
+                HelpClasse {
+                    FolderContentExporter.class {
+                        [Could not read file content]
+                    }
+                    FolderWriter$Index.class {
+                        [Could not read file content]
+                    }
+                    FolderWriter.class {
+                        [Could not read file content]
+                    }
+                    MainHelp.class {
+                        [Could not read file content]
+                    }
+                }
+                betting {
+                    HelloApplication.class {
+                        [Could not read file content]
+                    }
+                    HelloController.class {
+                        [Could not read file content]
+                    }
+                    hello-view.fxml {
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        
+                        <?import javafx.geometry.Insets?>
+                        <?import javafx.scene.control.Label?>
+                        <?import javafx.scene.layout.VBox?>
+                        
+                        <?import javafx.scene.control.Button?>
+                        <VBox alignment="CENTER" spacing="20.0" xmlns:fx="http://javafx.com/fxml"
+                              fx:controller="xml_involatilememory.betting.HelloController">
+                            <padding>
+                                <Insets bottom="20.0" left="20.0" right="20.0" top="20.0"/>
+                            </padding>
+                        
+                            <Label fx:id="welcomeText"/>
+                            <Button text="Hello!" onAction="#onHelloButtonClick"/>
+                        </VBox>
+                    }
+                }
+                classes {
+                    ArbitrageBonusRetriever.class {
+                        [Could not read file content]
+                    }
+                    ArbitrageMixer$KeySmith.class {
+                        [Could not read file content]
+                    }
+                    ArbitrageMixer$MultiplierGetter.class {
+                        [Could not read file content]
+                    }
+                    ArbitrageMixer$StakeSetter.class {
+                        [Could not read file content]
+                    }
+                    ArbitrageMixer.class {
+                        [Could not read file content]
+                    }
+                    BetSlip.class {
+                        [Could not read file content]
+                    }
+                    BonusRetriever.class {
+                        [Could not read file content]
+                    }
+                    EventInformation$StatusAlreadySetException.class {
+                        [Could not read file content]
+                    }
+                    EventInformation$StatusClashException.class {
+                        [Could not read file content]
+                    }
+                    EventInformation.class {
+                        [Could not read file content]
+                    }
+                    FootBallMatch.class {
+                        [Could not read file content]
+                    }
+                    FootballTeam.class {
+                        [Could not read file content]
+                    }
+                    Main.class {
+                        [Could not read file content]
+                    }
+                    Match.class {
+                        [Could not read file content]
+                    }
+                    MatchEvent$StatusPredicate.class {
+                        [Could not read file content]
+                    }
+                    MatchEvent.class {
+                        [Could not read file content]
+                    }
+                    MultiplierStakeHandler.class {
+                        [Could not read file content]
+                    }
+                    Null.class {
+                        [Could not read file content]
+                    }
+                    Status.class {
+                        [Could not read file content]
+                    }
+                    Team.class {
+                        [Could not read file content]
+                    }
+                    TimeBaseBonusRetriever.class {
+                        [Could not read file content]
+                    }
+                }
+            }
+        }
+        generated-sources {
+            annotations {
+            }
+        }
+        generated-test-sources {
+            test-annotations {
+            }
+        }
+        test-classes {
+            xml_involatilememory {
+                classes {
+                    HelpClasse {
+                        FolderContentExporterTest.class {
+                            [Could not read file content]
+                        }
+                        FolderWriterTest.class {
+                            [Could not read file content]
+                        }
+                        MainHelpTest.class {
+                            [Could not read file content]
+                        }
+                    }
+                    classes {
+                        ArbitrageMixerTest.class {
+                            [Could not read file content]
+                        }
+                        BetSlipTest.class {
+                            [Could not read file content]
+                        }
+                        BonusRetrieverTest.class {
+                            [Could not read file content]
+                        }
+                        FootBallMatchTest.class {
+                            [Could not read file content]
+                        }
+                        MatchEventTest.class {
+                            [Could not read file content]
+                        }
+                        MultiplierGeneratorTest.class {
+                            [Could not read file content]
+                        }
+                        NullTest.class {
+                            [Could not read file content]
+                        }
+                        TestFixtures.class {
+                            [Could not read file content]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

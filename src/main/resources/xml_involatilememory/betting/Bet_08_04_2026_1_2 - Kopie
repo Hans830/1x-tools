@@ -1,0 +1,30 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Cleveland Cavaliers vs Atlanta Hawks; 1.84 e2 2.096
+San Antonio Spurs vs Portland Trail Blazers; 1,679 e2 2,354
+Paris SG vs FC Liverpool; 1,824 4,28 4,28
+###
+Slips: 
+0Events: [Cleveland Cavaliers vs Atlanta Hawks HOME_WIN 1.84, Paris SG vs FC Liverpool HOME_WIN 1.824, San Antonio Spurs vs Portland Trail Blazers AWAY_WIN 2.354]
+Multiplier: 7.9
+Stake: 50000.0
+1Events: [Cleveland Cavaliers vs Atlanta Hawks HOME_WIN 1.84, Paris SG vs FC Liverpool HOME_WIN 1.824, San Antonio Spurs vs Portland Trail Blazers HOME_WIN 1.679]
+Multiplier: 5.634
+Stake: 70110.05
+2Events: [Cleveland Cavaliers vs Atlanta Hawks AWAY_WIN 2.096]
+Multiplier: 2.096
+Stake: 188454.2
+3Events: [Cleveland Cavaliers vs Atlanta Hawks HOME_WIN 1.84, Paris SG vs FC Liverpool AWAY_WIN 4.28]
+Multiplier: 7.875
+Stake: 50158.73
+4Events: [Cleveland Cavaliers vs Atlanta Hawks HOME_WIN 1.84, Paris SG vs FC Liverpool DRAW 4.28]
+Multiplier: 7.875
+Stake: 50158.73
+
+Total stake: 408881.70999999996
+Total stake from account balance: 358881.70999999996
+Expected payout: 395000.0
+Profit (%): -0.03395041835191461
+Profit: 36118.29000000004 ~ 36118.29
+Payout: 520700.6568848474
+###
