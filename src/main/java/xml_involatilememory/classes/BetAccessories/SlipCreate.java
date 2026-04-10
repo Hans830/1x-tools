@@ -76,13 +76,11 @@ public class SlipCreate {
                     }
 
                     List<BetSlip> betSlips = ArbitrageMixer.createArbitrageSlips(new HashSet<>(eventInformation.values()));
-                    BetSlip bonusSlip = ArbitrageBonusRetriever.getBestSlipForBonus((bs) -> bs.getEvents().stream().noneMatch(eI -> eI.getMultiplier() < 1.8), betSlips);
+                    BetSlip bonusSlip = ArbitrageBonusRetriever.getBestSlipForBonus((bs) -> bs.getEvents().stream().noneMatch(eI -> eI.getMultiplier() < 1.6), betSlips);
                     Map<Match, Set<MatchEvent>> possibleKeyMap = matches.stream().collect(Collectors.toMap(m -> m, m -> m.getInfoAllEvents().stream().map(EventInformation::getEvent).collect(Collectors.toSet())));
                     betSlips = ArbitrageBonusRetriever.summarizeSlips(matches, possibleKeyMap, betSlips, bonusSlip);
                     ArbitrageBonusRetriever.setStakes(BONUS, bonusSlip, betSlips);
  //                   ArbitrageMixer.setBetSlipStakesBasedOnTotalStake(TOTAL_AMOUNT, betSlips, BetSlip::getMultiplier, BetSlip::setStake);
-
-
 
                     ps.println("Slips: ");
                     AtomicInteger i = new AtomicInteger();
