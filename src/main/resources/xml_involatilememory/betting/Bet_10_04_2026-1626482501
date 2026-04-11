@@ -1,0 +1,42 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Date: 2026-04-11
+
+West Hame United vs Wolverhampton Wanderers: 1,814 3,95 4,735
+FC Augsburg vs TSG Hoffenheim: 3,57 3.925 2.081
+#Real Madrid vs FC Girona: 1,343 6,09 9,35
+#Roma vs Pisa: 1,397 5,25 9,15
+#Portland Trail Blazers vs Los Angeles Clippers: 1.863 e2 2,068
+Utah Jazz vs Memphis Grizzlies: 1,605 e2 2.515
+###
+Slips:
+0Events: [FC Augsburg vs TSG Hoffenheim: AWAY_WIN 2.081, Utah Jazz vs Memphis Grizzlies: HOME_WIN 1.605, West Hame United vs Wolverhampton Wanderers: HOME_WIN 1.814, Portland Trail Blazers vs Los Angeles Clippers: HOME_WIN 1,84]
+Multiplier: 11.148
+Stake: 50000.0
+Bonus Stake: 50000.00
+3Events: [FC Augsburg vs TSG Hoffenheim: AWAY_WIN 2.101, Utah Jazz vs Memphis Grizzlies: AWAY_WIN 2.515]
+Multiplier: 5.284
+Stake: 57333.45
+3Events: [FC Augsburg vs TSG Hoffenheim: AWAY_WIN 2.101, Utah Jazz vs Memphis Grizzlies: AWAY_WIN 2.515]
+Multiplier: 5.284
+Stake: 57333.45
+1Events: [FC Augsburg vs TSG Hoffenheim: AWAY_WIN 2.081, Utah Jazz vs Memphis Grizzlies: HOME_WIN 1.605, West Hame United vs Wolverhampton Wanderers: DRAW 3.95]
+Multiplier: 13.588
+Stake: 22963.93
+4Events: [FC Augsburg vs TSG Hoffenheim: HOME_WIN 3.59]
+Multiplier: 3.59
+Stake: 84387.19
+5Events: [FC Augsburg vs TSG Hoffenheim: DRAW 3.935]
+Multiplier: 3.935
+Stake: 76988.6
+
+WINNING: Utah Jazz vs Memphis Grizzlies: HOME_WIN, West Hame United vs Wolverhampton Wanderers: HOME_WIN, FC Augsburg vs TSG Hoffenheim: DRAW, West Hame United vs Wolverhampton Wanderers: HOME_WIN
+WINNING_SLIP: FC Augsburg vs TSG Hoffenheim: DRAW 3.935
+
+#Total stake: 312043.39
+#Total stake from account balance: 262043.39
+#Expected payout: 302950.0
+#Profit (%): -0.029141482173689764
+#Profit: 40906.609999999986 ~ 40906.59
+Payout: 302950.14
+###
