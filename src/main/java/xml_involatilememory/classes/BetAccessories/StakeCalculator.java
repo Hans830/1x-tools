@@ -6,6 +6,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 
 public class StakeCalculator {
@@ -30,9 +31,7 @@ public class StakeCalculator {
                     break;
                 }
 
-                line = line.chars()
-                        .filter(Character::isDigit)
-                        .toString();
+                line = line.replaceAll("[^0-9.]","");
 
                 try {
                     payout = Integer.parseInt(line);
@@ -55,12 +54,10 @@ public class StakeCalculator {
                         break;
                     }
 
-                    line = line.chars()
-                            .filter(Character::isDigit)
-                            .toString();
+                    line = line.replaceAll("[^0-9.]","");
 
                     try {
-                        multiplier = Integer.parseInt(line);
+                        multiplier = Double.parseDouble(line);
                         if(multiplier<0){
                             System.out.println("Negative values are not allowed for the multiplier");
                         }
