@@ -1,0 +1,37 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Celta vs Freiburg; 1,898 3,855 4,365
+Aston Villa vs Bologna; 1.622 4.28 6.04
+Nottingham forest vs porto: 2,541 3,2 3,23
+#Real Betis vs braga; 1,900 3,595 4,675
+###
+Slips: 
+0Events: [Aston Villa vs Bologna HOME_WIN 1.622, Celta vs Freiburg HOME_WIN 1.898, Nottingham forest vs porto: HOME_WIN 2.541]3
+Multiplier: 7.824
+Stake: 50000.0
+1Events: [Aston Villa vs Bologna HOME_WIN 1.622, Celta vs Freiburg HOME_WIN 1.898, Nottingham forest vs porto: DRAW 3.2]3
+Multiplier: 9.853
+Stake: 39703.64
+2Events: [Aston Villa vs Bologna HOME_WIN 1.622, Celta vs Freiburg HOME_WIN 1.898, Nottingham forest vs porto: AWAY_WIN 3.23]3
+Multiplier: 9.944
+Stake: 39340.31
+3Events: [Aston Villa vs Bologna HOME_WIN 1.622, Celta vs Freiburg DRAW 3.855]2+1
+Multiplier: 6.253
+Stake: 62561.97
+4Events: [Aston Villa vs Bologna HOME_WIN 1.622, Celta vs Freiburg AWAY_WIN 4.365]
+Multiplier: 7.08
+Stake: 55254.24
+5Events: [Aston Villa vs Bologna DRAW 4.28]
+Multiplier: 4.28
+Stake: 91401.87
+6Events: [Aston Villa vs Bologna AWAY_WIN 6.04]2+1
+Multiplier: 6.04
+Stake: 64768.21
+
+Total stake: 403030.24
+Total stake from account balance: 353030.24
+Expected payout: 391200.0
+Profit (%): -0.02935322658656955
+Profit: 38169.76000000001 ~ 38169.76
+Payout: 523178.5429245649
+###
