@@ -8,7 +8,7 @@ import java.util.Objects;
 import static xml_involatilememory.classes.Status.PENDING;
 import static xml_involatilememory.classes.Status.WIN;
 
-public class EventInformation implements Comparable<EventInformation>{
+public class EventInformation{
     private final Match match;
     private final MatchEvent event;
     private double multiplier = -1;
@@ -34,14 +34,7 @@ public class EventInformation implements Comparable<EventInformation>{
     }
 
 
-    @Override
-    public int compareTo( EventInformation o) {
 
-        return (o==null)? -1: Comparator
-                .comparing((EventInformation eI) -> eI.getMatch().toString())
-                .thenComparing(EventInformation::getEvent)
-                .compare(this, o);
-    }
 
     public void setMultiplier(double multiplier) {
         if(multiplier<=1){

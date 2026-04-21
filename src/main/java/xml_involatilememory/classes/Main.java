@@ -65,7 +65,7 @@ public class Main {
 //        System.out.println();
 
 
-        List<BetSlip> summary=ArbitrageBonusRetriever.summarizeSlips(matches, new HashSet<>(events),new ArrayList<>(betSlips),bonusSlip);
+        List<BetSlip> summary=ArbitrageBonusRetriever.summarizeSlips(matches, new TreeSet<>(events),new ArrayList<>(betSlips),bonusSlip);
 
         ArbitrageBonusRetriever.setStakes(10000,bonusSlip,summary);
         System.out.println("Bonus Slip: "+bonusSlip+"\n");

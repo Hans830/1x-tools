@@ -29,7 +29,7 @@ public class ArbitrageMixer {
         Set<List<EventInformation>> seTtable = cross(setsOfEventsFromDifMatches);
 
         return seTtable.stream().map(row-> {
-            TreeSet<EventInformation> eISet= new TreeSet<>(row);
+            LinkedHashSet<EventInformation> eISet= new LinkedHashSet<>(row);
             if(eISet.size()!=row.size()){
                 throw new IllegalStateException("A row on the table of Events has duplicates");
             }
@@ -119,7 +119,7 @@ public class ArbitrageMixer {
     }
 
     public static <Obj, Key, ColumnKey> void groupTableByColumns(List<List<Optional<Obj>>> table,
-                                                                 Map<ColumnKey,Set<Key>> mapPossibleKeys,
+                                                                 Map<ColumnKey,TreeSet<Key>> mapPossibleKeys,
                                                                  KeySmith<Obj, Key> recordKeySmith,
                                                                  KeySmith<Obj, ColumnKey> columnKeySmith,
                                                                  NavigableSet<ColumnKey> columns) {
@@ -128,7 +128,7 @@ public class ArbitrageMixer {
     }
 
     public static <Obj, Key, ColumnKey> void groupTableByColumns(List<List<Optional<Obj>>> table,
-                                                                    Set<Key> possibleKeys,
+                                                                    TreeSet<Key> possibleKeys,
                                                                     KeySmith<Obj, Key> recordKeySmith,
                                                                     KeySmith<Obj, ColumnKey> columnKeySmith,
                                                                     NavigableSet<ColumnKey> columns) {
@@ -138,12 +138,12 @@ public class ArbitrageMixer {
 
     private static <Obj, Key, ColumnKey> boolean groupPartOfTableByColumns(List<List<Optional<Obj>>> table,
                                                                            List<List<Optional<Obj>>> observedRows,
-                                                                           Set<Key> possibleKeys,
+                                                                           TreeSet<Key> possibleKeys,
                                                                            KeySmith<Obj, Key> recordKeySmith,
                                                                            KeySmith<Obj, ColumnKey> columnKeySmith,
                                                                            NavigableSet<ColumnKey> remainingColumns) {
         Null.checkNull(table,observedRows,recordKeySmith,columnKeySmith,remainingColumns);
-        Map<ColumnKey,Set<Key>> setOfPossibleKeys=new HashMap<>();
+        Map<ColumnKey,TreeSet<Key>> setOfPossibleKeys=new LinkedHashMap<>();
         for(ColumnKey columnKey:remainingColumns){
             setOfPossibleKeys.put(columnKey,possibleKeys);
         }
@@ -153,7 +153,7 @@ public class ArbitrageMixer {
 
     private static <Obj, Key, ColumnKey> boolean groupPartOfTableByColumns(List<List<Optional<Obj>>> table,
                                                                            List<List<Optional<Obj>>> observedRows,
-                                                                           Map<ColumnKey, Set<Key>> setOfPossibleKeys,
+                                                                           Map<ColumnKey, TreeSet<Key>> setOfPossibleKeys,
                                                                            KeySmith<Obj, Key> recordKeySmith,
                                                                            KeySmith<Obj, ColumnKey> columnKeySmith,
                                                                            NavigableSet<ColumnKey> remainingColumns) {
@@ -224,7 +224,7 @@ public class ArbitrageMixer {
 
         Optional<Key> optRecordKey;
         Optional<Obj> groupingRecord;
-        Set<Key> observedKeys = new HashSet<>();
+        Set<Key> observedKeys = new LinkedHashSet<>();
         //reducing duplicates int that particular column
         for (List<Optional<Obj>> row : new ArrayList<>(observedRows)) {
 

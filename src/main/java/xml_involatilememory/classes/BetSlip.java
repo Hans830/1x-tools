@@ -5,7 +5,7 @@ import java.util.*;
 
 public class BetSlip {
     private Instant timeStamp;
-    private final TreeSet<EventInformation> events=new TreeSet<>();
+    private final LinkedHashSet<EventInformation> events=new LinkedHashSet<>();
     private double stake=-1;
     private double multiplier=-1.0;
 
@@ -32,7 +32,7 @@ public class BetSlip {
         if(multiplier==-1){
             multiplier=event.getMultiplier();
         }else {
-            multiplier=round(multiplier*event.getMultiplier(),3);
+            multiplier=multiplier*event.getMultiplier();
         }
     }
 
@@ -50,7 +50,8 @@ public class BetSlip {
         if(multiplier<0){
             throw new IllegalStateException("multiplier: "+multiplier);
         }
-        return multiplier;
+        double accumulatorBonus=(events.size()<3)?1.0:1.03;
+        return ((double)((int)(multiplier*accumulatorBonus*100)))/100.0;
     }
 
     public void setStake(double stake) {
@@ -58,8 +59,8 @@ public class BetSlip {
         this.stake = round(stake,2);
     }
 
-    public Set<EventInformation> getEvents() {
-        return Set.copyOf(this.events);
+    public LinkedHashSet<EventInformation> getEvents() {
+        return new LinkedHashSet<>(this.events);
     }
 
     public double getStake() {
@@ -123,6 +124,11 @@ public class BetSlip {
         if(getStake()<0 || getMultiplier()<0){
             return -1;
         }
-        return  MultiplierStakeHandler.round(getStake()*getMultiplier(),2);
+        return  roundDown(getStake()*getMultiplier(),2);
+    }
+
+    public double roundDown(double value, double decimalPlaces){
+        double decimalPlaceProtection=Math.pow(10,decimalPlaces);
+        return (double)((int)(value*decimalPlaceProtection))/decimalPlaceProtection;
     }
 }

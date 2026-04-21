@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 import static xml_involatilememory.classes.ArbitrageMixer.calculateGain;
 import static xml_involatilememory.classes.EventName.*;
+import static xml_involatilememory.classes.Match.compareBasedOnGainTo;
 
 public class SlipCreate {
 
@@ -27,7 +28,7 @@ public class SlipCreate {
             System.out.println("Enter file path to odds . Type 'exit' to quit.");
 
             final List<MatchEvent> events = List.of(new MatchEvent(HOME_WIN), new MatchEvent(DRAW), new MatchEvent(AWAY_WIN));
-            MatchEvent.makeMutuallyExclusiveEvents(new HashSet<>(events));
+            MatchEvent.makeMutuallyExclusiveEvents(new LinkedHashSet<>(events));
 //            List<String> lines = new ArrayList<>();
             List<Match> matches;
             Map<Match,Set<EventInformation>> eventInformation;
@@ -68,16 +69,29 @@ public class SlipCreate {
                     ps.println(output);
 
 
-                    matches = parseResult.getMatches();
-                    eventInformation = parseResult.getMatches().stream().collect(Collectors.toMap(m -> m, Match::getInfoAllEvents));
+                    matches = parseResult.getMatches().stream()
+                            .sorted((m1,m2)-> compareBasedOnGainTo(m1.getInfoAllEvents(),m2.getInfoAllEvents())).toList().reversed();
+
+                    eventInformation =new LinkedHashMap<>();
+                    for(Match match: matches){
+                        eventInformation.put(match,match.getInfoAllEvents());
+                    }
 
                     if (eventInformation.isEmpty()) {
                         continue;
                     }
 
-                    List<BetSlip> betSlips = ArbitrageMixer.createArbitrageSlips(new HashSet<>(eventInformation.values()));
+                    List<BetSlip> betSlips = ArbitrageMixer.createArbitrageSlips(new LinkedHashSet<>(eventInformation.values()));
                     BetSlip bonusSlip = ArbitrageBonusRetriever.getBestSlipForBonus((bs) -> bs.getEvents().stream().noneMatch(eI -> eI.getMultiplier() < 1.6), betSlips);
-                    Map<Match, Set<MatchEvent>> possibleKeyMap = matches.stream().collect(Collectors.toMap(m -> m, m -> m.getInfoAllEvents().stream().map(EventInformation::getEvent).collect(Collectors.toSet())));
+                    Map<Match, TreeSet<MatchEvent>> possibleKeyMap = new LinkedHashMap<>();
+                    for(Match match:matches){
+                        TreeSet<MatchEvent> value= new TreeSet<>();
+                        for(EventInformation ei:match.getInfoAllEvents()){
+                            value.add(ei.getEvent());
+                        }
+                        possibleKeyMap.put(match,value);
+                    }
+                           // matches.stream().collect(Collectors.toMap(m -> m, m -> new TreeSet<>(m.getInfoAllEvents().stream().map(EventInformation::getEvent).collect(Collectors.toSet()))));
                     betSlips = ArbitrageBonusRetriever.summarizeSlips(matches, possibleKeyMap, betSlips, bonusSlip);
                     ArbitrageBonusRetriever.setStakes(BONUS, bonusSlip, betSlips);
  //                   ArbitrageMixer.setBetSlipStakesBasedOnTotalStake(TOTAL_AMOUNT, betSlips, BetSlip::getMultiplier, BetSlip::setStake);
