@@ -34,7 +34,7 @@ public class StakeCalculator {
                 line = line.replaceAll("[^0-9.]","");
 
                 try {
-                    payout = Integer.parseInt(line);
+                    payout = Double.parseDouble(line);
                     if(payout<=0){
                         System.out.println("The payout must be a positive value");
                         continue;

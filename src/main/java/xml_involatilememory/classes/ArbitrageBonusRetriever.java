@@ -5,6 +5,9 @@ import xml_involatilememory.parser.BetInputParser;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+
+import static xml_involatilememory.classes.Match.compareBasedOnGainTo;
+
 public class ArbitrageBonusRetriever{
 
     public static BetSlip getBestSlipForBonus(Predicate<BetSlip> isBonusValidSlip, List<BetSlip> betSlips){
@@ -14,7 +17,7 @@ public class ArbitrageBonusRetriever{
 
 
     public static List<BetSlip> summarizeSlips(List<? extends Match> matches,
-                                               Map<Match, Set<MatchEvent>> mapOfPossibleEvents/*possible keys*/,
+                                               Map<Match,TreeSet<MatchEvent>> mapOfPossibleEvents/*possible keys*/,
                                                List<BetSlip> betSlips,
                                                BetSlip... pivots) {
 
@@ -24,7 +27,7 @@ public class ArbitrageBonusRetriever{
 
     }
     public static List<BetSlip> summarizeSlips(List<? extends Match> matches,
-                                               Set<MatchEvent> possibleEvents/*possible keys*/,
+                                               TreeSet<MatchEvent> possibleEvents/*possible keys*/,
                                                List<BetSlip> betSlips,
                                                BetSlip... pivots) {
 
@@ -38,30 +41,42 @@ public class ArbitrageBonusRetriever{
                                                 List<BetSlip> betSlips,
                                                 BetSlip... pivots) {
         betSlips.removeAll(Arrays.stream(pivots).toList());
-        List<List<Optional<EventInformation>>> slipTable;
+        List<List<Optional<EventInformation>>> slipTable = new ArrayList<>();
         ArbitrageMixer.KeySmith<EventInformation, MatchEvent> recordKeySmith = EventInformation::getEvent;
         ArbitrageMixer.KeySmith<EventInformation, Match> columnKeySmith = EventInformation::getMatch;
-        NavigableSet<Match> columns = new TreeSet<>(Comparator.comparing(Match::asString));
+        NavigableSet<Match> columns = new TreeSet<>((o1,o2)->-compareBasedOnGainTo(o1.getInfoAllEvents(),o2.getInfoAllEvents()));
         columns.addAll(matches);
+        columns.reversed();
+        for(BetSlip slip:betSlips){
+            List<Optional<EventInformation>> row =new ArrayList<>();
+            for(EventInformation ei:slip.getEvents()){
+                row.add(Optional.of(ei));
+            }
+            slipTable.add(row);
+        }
 
-        slipTable = betSlips.stream().map(betSlip -> betSlip.getEvents().stream().map(Optional::of).collect(Collectors.toList())).collect(Collectors.toList());
+
+      //  slipTable = betSlips.stream().map(betSlip -> betSlip.getEvents().stream().map(Optional::of).collect(Collectors.toList())).collect(Collectors.toList());
 
         if (possibleEvents instanceof Set<?> set && set.stream().allMatch(e -> e instanceof MatchEvent)) {
-            ArbitrageMixer.groupTableByColumns(slipTable, (Set<MatchEvent>) possibleEvents, recordKeySmith, columnKeySmith, columns);//summarize
+            ArbitrageMixer.groupTableByColumns(slipTable, (TreeSet<MatchEvent>) possibleEvents, recordKeySmith, columnKeySmith, columns);//summarize
         } else if (possibleEvents instanceof Map<?, ?> map &&
                 map.entrySet().
                         stream().
                         allMatch(e -> e.getKey() instanceof Match &&
                                 e.getValue() instanceof Set<?> set && set.stream().allMatch(s -> s instanceof MatchEvent))) {
-            ArbitrageMixer.groupTableByColumns(slipTable, (Map<Match,Set<MatchEvent>>) possibleEvents, recordKeySmith, columnKeySmith, columns);//summarize
+            ArbitrageMixer.groupTableByColumns(slipTable, (Map<Match,TreeSet<MatchEvent>>) possibleEvents, recordKeySmith, columnKeySmith, columns);//summarize
         } else {
             throw new IllegalArgumentException("possible Events must either be of type Set<MatchEvent> or Map<Match, Set<MatchEvent>");
         }
+
+
         //create slips from rows
+
         betSlips = slipTable.stream().map(row ->
-                        new BetSlip(row.stream().filter(Optional::isPresent).
+                        new BetSlip(new LinkedHashSet<>(row.stream().filter(Optional::isPresent).
                                 map(Optional::get).
-                                collect(Collectors.toSet()))).
+                                collect(Collectors.toList())))).
                 collect(Collectors.toList());
         betSlips.addAll(0,List.of(pivots));
         return betSlips;

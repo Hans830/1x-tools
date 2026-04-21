@@ -5,7 +5,7 @@ import java.util.*;
 
 public class BetSlip {
     private Instant timeStamp;
-    private final TreeSet<EventInformation> events=new TreeSet<>();
+    private final LinkedHashSet<EventInformation> events=new LinkedHashSet<>();
     private double stake=-1;
     private double multiplier=-1.0;
 
@@ -58,8 +58,8 @@ public class BetSlip {
         this.stake = round(stake,2);
     }
 
-    public Set<EventInformation> getEvents() {
-        return Set.copyOf(this.events);
+    public LinkedHashSet<EventInformation> getEvents() {
+        return new LinkedHashSet<>(this.events);
     }
 
     public double getStake() {
