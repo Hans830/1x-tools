@@ -1,0 +1,37 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Real Oviedo vs Villareal; 3,695 3,455 2,195
+VfB Stuttgart vs Freiburg; 1.647 4.525 5,33
+Rayo Vallencano vs Espanyol; 2,154 3,33 3,98
+Minnesota Timberwolves vs Denver Nuggets; 2,18 1,78
+Toronto Raptors vs Cleveland Cavaliers; 2,375 e2 1,668
+Betis Sevilla vs Real Madrid; 3,735 4,315 1,938
+
+###
+Slips: 
+0Events: [Betis Sevilla vs Real Madrid AWAY_WIN 1.938, VfB Stuttgart vs Freiburg HOME_WIN 1.647, Toronto Raptors vs Cleveland Cavaliers AWAY_WIN 1.668]
+Multiplier: 5.483
+Stake: 50000.0
+1Events: [Betis Sevilla vs Real Madrid AWAY_WIN 1.938, VfB Stuttgart vs Freiburg HOME_WIN 1.647, Toronto Raptors vs Cleveland Cavaliers HOME_WIN 2.375]
+Multiplier: 7.808
+Stake: 35111.42
+2Events: [Betis Sevilla vs Real Madrid AWAY_WIN 1.938, VfB Stuttgart vs Freiburg AWAY_WIN 5.33]
+Multiplier: 10.329
+Stake: 26541.78
+3Events: [Betis Sevilla vs Real Madrid AWAY_WIN 1.938, VfB Stuttgart vs Freiburg DRAW 4.525]
+Multiplier: 8.769
+Stake: 31263.54
+4Events: [Betis Sevilla vs Real Madrid DRAW 4.315]
+Multiplier: 4.315
+Stake: 63534.18
+5Events: [Betis Sevilla vs Real Madrid HOME_WIN 3.735]
+Multiplier: 3.735
+Stake: 73400.27
+
+Total stake: 279851.19
+Total stake from account balance: 229851.19
+Expected payout: 274150.0
+Profit (%): -0.02037222908882227
+Profit: 44298.81 ~ 44298.81
+Payout: -528019.2999471809
+###

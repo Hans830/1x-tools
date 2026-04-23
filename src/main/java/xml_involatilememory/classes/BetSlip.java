@@ -5,9 +5,10 @@ import java.util.*;
 
 public class BetSlip {
     private Instant timeStamp;
+    private boolean withBonus;
     private final LinkedHashSet<EventInformation> events=new LinkedHashSet<>();
     private double stake=-1;
-    private double multiplier=-1.0;
+    private double multiplierStorage =-1.0;
 
     public BetSlip(){
     }
@@ -29,10 +30,10 @@ public class BetSlip {
         if(!events.add(event)) {
             return;
         }
-        if(multiplier==-1){
-            multiplier=event.getMultiplier();
+        if(multiplierStorage ==-1){
+            multiplierStorage =event.getMultiplier();
         }else {
-            multiplier=multiplier*event.getMultiplier();
+            multiplierStorage = multiplierStorage *event.getMultiplier();
         }
     }
 
@@ -47,11 +48,11 @@ public class BetSlip {
     }
 
     public double getMultiplier() {
-        if(multiplier<0){
-            throw new IllegalStateException("multiplier: "+multiplier);
+        if(multiplierStorage <0){
+            throw new IllegalStateException("multiplier: "+ multiplierStorage);
         }
-        double accumulatorBonus=(events.size()<3)?1.0:1.03;
-        return ((double)((int)(multiplier*accumulatorBonus*100)))/100.0;
+        double accumulatorBonus=(events.size()<3 || this.isWithBonus())?1.0:1.03;
+        return roundDown(multiplierStorage *accumulatorBonus,3);
     }
 
     public void setStake(double stake) {
@@ -130,5 +131,13 @@ public class BetSlip {
     public double roundDown(double value, double decimalPlaces){
         double decimalPlaceProtection=Math.pow(10,decimalPlaces);
         return (double)((int)(value*decimalPlaceProtection))/decimalPlaceProtection;
+    }
+
+    public void setWithBonus(boolean withBonus) {
+        this.withBonus = withBonus;
+    }
+
+    public boolean isWithBonus() {
+        return withBonus;
     }
 }

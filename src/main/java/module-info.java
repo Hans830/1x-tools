@@ -14,6 +14,7 @@ module xml_involatilememory.betting {
     requires jdk.compiler;
     requires java.desktop;
     requires java.naming;
+    requires protobuf.java;
 
     opens xml_involatilememory.betting to javafx.fxml;
     exports xml_involatilememory.betting;
