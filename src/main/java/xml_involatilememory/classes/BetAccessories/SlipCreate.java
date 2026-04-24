@@ -164,6 +164,7 @@ public class SlipCreate {
        BetSlip bonusSlip=ArbitrageBonusRetriever.getBestSlipForBonus(
                (bs) -> bs.getEvents().stream().noneMatch(eI -> eI.getMultiplier() < MINIMUM_MULTIPLIER_THRESHOLD),
                new ArrayList<>(betSlips));
+       bonusSlip.setWithBonus(true);
 
        for(Match match:matches){
            TreeSet<MatchEvent> value= new TreeSet<>();

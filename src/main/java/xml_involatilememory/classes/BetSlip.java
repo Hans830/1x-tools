@@ -8,7 +8,6 @@ public class BetSlip {
     private boolean withBonus;
     private final LinkedHashSet<EventInformation> events=new LinkedHashSet<>();
     private double stake=-1;
-    private double multiplierStorage =-1.0;
 
     public BetSlip(){
     }
@@ -28,12 +27,7 @@ public class BetSlip {
     private void addEvent(EventInformation event){
         Null.checkNull(event);
         if(!events.add(event)) {
-            return;
-        }
-        if(multiplierStorage ==-1){
-            multiplierStorage =event.getMultiplier();
-        }else {
-            multiplierStorage = multiplierStorage *event.getMultiplier();
+            throw new UnsupportedOperationException("The event was not added to the betslip");
         }
     }
 
@@ -48,11 +42,16 @@ public class BetSlip {
     }
 
     public double getMultiplier() {
-        if(multiplierStorage <0){
-            throw new IllegalStateException("multiplier: "+ multiplierStorage);
+        Collection<EventInformation> events=this.getEvents();
+        if(events.isEmpty()){
+            throw new IllegalStateException("No events on this slip ");
         }
         double accumulatorBonus=(events.size()<3 || this.isWithBonus())?1.0:1.03;
-        return roundDown(multiplierStorage *accumulatorBonus,3);
+        double multiplierProduckt=1;
+        for(EventInformation eI:events){
+            multiplierProduckt*=eI.getMultiplier();
+        }
+        return roundDown(multiplierProduckt * accumulatorBonus,3);
     }
 
     public void setStake(double stake) {
