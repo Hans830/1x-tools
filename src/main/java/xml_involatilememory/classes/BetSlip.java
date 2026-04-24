@@ -56,7 +56,7 @@ public class BetSlip {
 
     public void setStake(double stake) {
         if (stake < 0) throw new IllegalArgumentException("Stake must be >= 0");
-        this.stake = round(stake,2);
+        this.stake = Math.ceil(stake*100.0)/100.0;
     }
 
     public LinkedHashSet<EventInformation> getEvents() {
@@ -73,6 +73,24 @@ public class BetSlip {
         return "Events: "+this.events+
                 "\nMultiplier: "+this.getMultiplier()+
                 "\nStake: "+this.getStake();
+    }
+
+
+    public String printPossibilities(double desiredPayout, int numberOfPossibilieties) {
+
+        return "Events: "+this.events+
+                "\nMultiplier: "+this.getMultiplier()+
+                "\nStakes: "+this.getBetPosibilities(desiredPayout,numberOfPossibilieties).entrySet().stream()
+                .map(entry-> new AbstractMap.SimpleEntry<>(" "+entry.getKey()+" "," "+entry.getValue()+" ")).toList() +
+                "\n";
+    }
+
+    public Map<Integer,Double> getBetPosibilities(double atomicDesiredPayout, int numberOfPosibilities){
+        Map<Integer,Double> betPosibilities=new TreeMap<>();
+        for (double i=1.0;i<numberOfPosibilities+1;i++){
+            betPosibilities.put((int)i,Math.ceil((i * atomicDesiredPayout * 100.0) / this.getMultiplier() )/100);
+        }
+        return betPosibilities;
     }
 
     public static double totalStake(List<BetSlip> betSlips) {

@@ -6,10 +6,19 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.AbstractMap;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static xml_involatilememory.classes.BetAccessories.SlipCreate.NUMBER_OF_ACCOUNTS;
+import static xml_involatilememory.classes.BetAccessories.SlipCreate.summarizeSlips;
 
 
 public class StakeCalculator {
+   // private static final int NUMBER_OF_ACCOUNTS = 6;
+
     public static void main(String[] args) {
         try (BufferedReader reader =
                      new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
@@ -43,6 +52,15 @@ public class StakeCalculator {
                     System.out.println(e.getMessage());
                     continue;
                 }
+
+                List<Double> multiplesOfPayout= Stream.iterate(payout, (a)-> a+payout)
+                        .limit(SlipCreate.NUMBER_OF_ACCOUNTS)
+                        .toList();
+                System.out.println("Multiples of Payout: "+multiplesOfPayout.stream().map(a ->
+                                new AbstractMap.SimpleEntry<String,String>(" "+(int)Math.ceil(a.intValue()/payout)+" ",
+                                        " "+a+" "))
+                        .toList());
+
                 while(true) {
                     double multiplier;
                     System.out.print("Multiplier: ");
@@ -65,7 +83,11 @@ public class StakeCalculator {
                         System.out.println(e.getMessage());
                         continue;
                     }
-                    System.out.println("Stake: "+ MultiplierStakeHandler.round(payout/multiplier,2));
+                    System.out.println("Stake: "+ multiplesOfPayout.stream()
+                            .map(mOP->
+                                    new AbstractMap.SimpleEntry<String,String>(" "+(int)Math.ceil(mOP.intValue()/payout)+" ",
+                                            " "+Math.ceil((mOP*100.0)/multiplier)/100.0+" "))
+                            .toList());
                 }
             }
 
