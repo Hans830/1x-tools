@@ -49,7 +49,7 @@ public class BetSlip {
         double accumulatorBonus=(events.size()<3 || this.isWithBonus())?1.0:1.03;
         double multiplierProduckt=1;
         for(EventInformation eI:events){
-            multiplierProduckt*=eI.getMultiplier();
+            multiplierProduckt= roundDown(multiplierProduckt * eI.getMultiplier(),3);
         }
         return roundDown(multiplierProduckt * accumulatorBonus,3);
     }

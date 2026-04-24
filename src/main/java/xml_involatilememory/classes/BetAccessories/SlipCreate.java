@@ -22,7 +22,8 @@ public class SlipCreate {
     private final static double TOTAL_AMOUNT = -538999.93;
     private final static double BONUS = 50000;
     private final static double MINIMUM_MULTIPLIER_THRESHOLD =1.6;
-    private final static Path FILE_PATH=Path.of("C:\\Users\\lando\\IdeaProjects\\Betting\\src\\main\\resources\\xml_involatilememory\\betting\\bets_23.04.2026_kjkljl");
+    private final static String FILE_PATH_STRING="C:\\Users\\lando\\IdeaProjects\\Betting\\src\\main\\resources\\xml_involatilememory\\betting\\bets_24_04_2026_1";
+    private final static Path FILE_PATH=Path.of(FILE_PATH_STRING);
 
     private final static Comparator<Map.Entry<? extends Collection<BetSlip>,BetSlip>> PROFITABILITY =
             (combination1,combination2)->{
@@ -54,94 +55,93 @@ public class SlipCreate {
             List<Match> matches;
             ParseResult parseResult;
 
-            while (true) {
-
+            do {
 
 
                 String output;
 
                 try (InputStream is = Files.newInputStream(FILE_PATH);
-                     InputStream is2 = Files.newInputStream(FILE_PATH)){
+                     InputStream is2 = Files.newInputStream(FILE_PATH)) {
                     parseResult = BetInputParser.parse(is);
-                    output = stripComments(is2)+"###";
-                }catch (NoSuchFileException e){
-                    System.out.println(FILE_PATH+ " not found.");
-                    continue;
+                    output = stripComments(is2) + "###";
+                } catch (NoSuchFileException e) {
+                    System.out.println(FILE_PATH + " not found.");
+                    return;
                 }
 
                 try (OutputStream os = new FileOutputStream(String.valueOf(FILE_PATH));
-                     PrintStream ps = new PrintStream(os,true)) {
+                     PrintStream ps = new PrintStream(os, true)) {
 
                     ps.println(output);
 
 
                     matches = parseResult.getMatches().stream()
-                            .sorted((m1,m2)-> compareBasedOnGainTo(m1.getInfoAllEvents(),m2.getInfoAllEvents())).toList().reversed();
+                            .sorted((m1, m2) -> compareBasedOnGainTo(m1.getInfoAllEvents(), m2.getInfoAllEvents())).toList().reversed();
 
-                    if(matches.isEmpty()){
+                    if (matches.isEmpty()) {
                         throw new IllegalStateException("No matches in parse result");
                     }
-                    List<List<Match>> matchSubsets=SubsetFactory.orderedSubsetsOfSize(matches,3);
+                    List<List<Match>> matchSubsets = SubsetFactory.orderedSubsetsOfSize(matches, 3);
                     List<BetSlip> arbitrageSlips;
-                    Map.Entry<List<BetSlip>,BetSlip> summarizedSlipsPlusbonus;
-                    Map.Entry<List<BetSlip>,BetSlip> mostProfitableCombinationMap = null;
+                    Map.Entry<List<BetSlip>, BetSlip> summarizedSlipsPlusbonus;
+                    Map.Entry<List<BetSlip>, BetSlip> mostProfitableCombinationMap = null;
 
-                    int j=0;
-                    if(matchSubsets.isEmpty()){
+                    int j = 0;
+                    if (matchSubsets.isEmpty()) {
                         throw new IllegalStateException("No match subsets could be made");
                     }
-                    for(List<Match> matchSubset:matchSubsets){
-                        LinkedHashSet<Set<EventInformation>> matchesAsEventSets= matchesAsSetOFEvents(matchSubset);
-                        arbitrageSlips=ArbitrageMixer.createArbitrageSlips(matchesAsEventSets);
-                        summarizedSlipsPlusbonus=summarizeSlips(arbitrageSlips,matchSubset);
-                        if(mostProfitableCombinationMap==null){
-                            mostProfitableCombinationMap=summarizedSlipsPlusbonus;
+                    for (List<Match> matchSubset : matchSubsets) {
+                        LinkedHashSet<Set<EventInformation>> matchesAsEventSets = matchesAsSetOFEvents(matchSubset);
+                        arbitrageSlips = ArbitrageMixer.createArbitrageSlips(matchesAsEventSets);
+                        summarizedSlipsPlusbonus = summarizeSlips(arbitrageSlips, matchSubset);
+                        if (mostProfitableCombinationMap == null) {
+                            mostProfitableCombinationMap = summarizedSlipsPlusbonus;
 
-                        }else{
-                            if(PROFITABILITY.compare(mostProfitableCombinationMap,summarizedSlipsPlusbonus)<0){
-                                mostProfitableCombinationMap=summarizedSlipsPlusbonus;
+                        } else {
+                            if (PROFITABILITY.compare(mostProfitableCombinationMap, summarizedSlipsPlusbonus) < 0) {
+                                mostProfitableCombinationMap = summarizedSlipsPlusbonus;
                             }
                         }
                         j++;
                     }
 
-                    System.out.println(j+" combinations checked out");
-                    BetSlip choosenBonusSlip=mostProfitableCombinationMap.getValue();
-                    List<BetSlip> mostProfitableCombination=mostProfitableCombinationMap.getKey();
+                    System.out.println(j + " combinations checked out");
+                    BetSlip choosenBonusSlip = mostProfitableCombinationMap.getValue();
+                    List<BetSlip> mostProfitableCombination = mostProfitableCombinationMap.getKey();
 
-                    if(BONUS>0 && TOTAL_AMOUNT<=0) {
+                    if (BONUS > 0 && TOTAL_AMOUNT <= 0) {
                         ArbitrageBonusRetriever.setStakes(BONUS, choosenBonusSlip, mostProfitableCombination);
-                    }else if(TOTAL_AMOUNT>0 && BONUS<=0){
+                    } else if (TOTAL_AMOUNT > 0 && BONUS <= 0) {
                         ArbitrageMixer.setBetSlipStakesBasedOnTotalStake(TOTAL_AMOUNT, mostProfitableCombination, BetSlip::getMultiplier, BetSlip::setStake);
-                    }else {
+                    } else {
                         throw new IllegalStateException("Bonus and Total amount can't both be positive");
                     }
                     ps.println("Slips: ");
                     AtomicInteger i = new AtomicInteger();
                     mostProfitableCombination.forEach(betSlip -> ps.println(i.getAndIncrement() + "" + betSlip));
                     ps.println();
-                    double totalStake= BetSlip.totalStake(mostProfitableCombination);
-                    ps.println("Total stake: " +totalStake);
-                    double stakeFromBalance=totalStake-BONUS;
-                    ps.println("Total stake from account balance: "+stakeFromBalance);
-                    double payout=mostProfitableCombination.stream().findAny().map(BetSlip::getPayout).orElseThrow();
-                    ps.println("Expected payout: "+payout);
-                    double profit=calculateGain(mostProfitableCombination.stream().map(BetSlip::getMultiplier).toList());
-                    ps.println("Profit (%): "+profit);
-                    ps.println("Profit: "+(payout-stakeFromBalance) +" ~ "+(BONUS+ MultiplierStakeHandler.round(profit*totalStake,2)));
+                    double totalStake = BetSlip.totalStake(mostProfitableCombination);
+                    ps.println("Total stake: " + totalStake);
+                    double stakeFromBalance = totalStake - BONUS;
+                    ps.println("Total stake from account balance: " + stakeFromBalance);
+                    double payout = mostProfitableCombination.stream().findAny().map(BetSlip::getPayout).orElseThrow();
+                    ps.println("Expected payout: " + payout);
+                    double profit = calculateGain(mostProfitableCombination.stream().map(BetSlip::getMultiplier).toList());
+                    ps.println("Profit (%): " + profit);
+                    ps.println("Profit: " + (payout - stakeFromBalance) + " ~ " + (BONUS + MultiplierStakeHandler.round(profit * totalStake, 2)));
                     ps.println("Payout: " + TOTAL_AMOUNT * (1 + profit));
                     ps.println("###");
-                    break;
+
                 } catch (Exception e) {
-                    try(PrintStream ps2=new PrintStream(new FileOutputStream(String.valueOf(FILE_PATH),true),true)){
+                    try (PrintStream ps2 = new PrintStream(new FileOutputStream(String.valueOf(FILE_PATH), true), true)) {
                         ps2.println("###");
-                    }catch (Exception i){
+                    } catch (Exception i) {
                         throw new RuntimeException();
                     }
-                    System.out.println("Output error "+e.getMessage());
+                    System.out.println("Output error " + e.getMessage());
                 }
-                System.out.println("> Ready for next file");
-            }
+                break;
+            } while (true);
 
         } catch (IOException e) {
             throw new RuntimeException("Error reading from console", e);
