@@ -20,21 +20,20 @@ import static xml_involatilememory.classes.Match.compareBasedOnGainTo;
 
 public class SlipCreate {
 
-    private final static double TOTAL_AMOUNT = -538999.93;
-    private final static double BONUS = 50000;
+    private final static double TOTAL_AMOUNT = 1679051.15;
+    private final static double BONUS = -108016.03;
     private final static double MINIMUM_MULTIPLIER_THRESHOLD =1.6;
-    private final static String FILE_PATH_STRING="C:\\Users\\lando\\IdeaProjects\\Betting\\src\\main\\resources\\xml_involatilememory\\betting\\bets_24_04_2026_1";
+    private final static String FILE_PATH_STRING="C:\\Users\\lando\\IdeaProjects\\Betting\\src\\main\\resources\\xml_involatilememory\\betting\\bets_27_05_2026_Premier_league";
     private final static Path FILE_PATH=Path.of(FILE_PATH_STRING);
-    final static int NUMBER_OF_ACCOUNTS = 5;
+    final static int NUMBER_OF_ACCOUNTS = 1;
+    private final static int NUMBER_OF_EVENTS_PER_SLIP=1;
+
     private final static Comparator<Map.Entry<? extends Collection<BetSlip>,BetSlip>> PROFITABILITY =
             (combination1,combination2)->{
-        double gain1=calculateGain(combination1.getKey().stream().map(BetSlip::getMultiplier).toList());
-        double chosenMultiplier1=combination1.getValue().getMultiplier();
-        double determinant1= (((gain1*(1.0+chosenMultiplier1))+1.0)/(gain1+1.0));
 
-        double gain2=calculateGain(combination2.getKey().stream().map(BetSlip::getMultiplier).toList());
-        double chosenMultipler2=combination2.getValue().getMultiplier();
-        double determinant2=(((gain2*(1.0+chosenMultipler2))+1.0)/(gain2+1.0));
+        double determinant1= profitablitityOf(combination1.getKey(),combination1.getValue());
+
+        double determinant2=profitablitityOf(combination2.getKey(),combination2.getValue());
 
         /*one bet combination is more profitable than the other, the profit determinant calculated by
         (((gain *(1+ choosen bonus betslip multiplier)+1)/(gain + 1)) is greater than that of the other
@@ -47,11 +46,16 @@ public class SlipCreate {
                 return 0;
             };
 
+    public static double profitablitityOf(Collection<BetSlip> betSlips, BetSlip bonusSlip){
+        double gain1=calculateGain(betSlips.stream().map(BetSlip::getMultiplier).toList());
+        double chosenMultiplier1=bonusSlip.getMultiplier();
+        return (((gain1*(1.0+chosenMultiplier1))+1.0)/(gain1+1.0));
+    }
     public static void main(String[] args) {
 
         makeWritable(FILE_PATH_STRING);
         System.out.println("Creating the matches for your given in put");
-
+        Reactualise.setFilePath(FILE_PATH);
 
         List<Match> matches;
         ParseResult parseResult;
@@ -62,7 +66,7 @@ public class SlipCreate {
         try (InputStream is = Files.newInputStream(FILE_PATH);
              InputStream is2 = Files.newInputStream(FILE_PATH)) {
             parseResult = BetInputParser.parse(is);
-            output = stripComments(is2) + "###";
+            output = stripComments(is2);
         } catch (IOException e) {
             System.out.println(FILE_PATH + " not found.");
             return;
@@ -80,7 +84,7 @@ public class SlipCreate {
             if (matches.isEmpty()) {
                 throw new IllegalStateException("No matches in parse result");
             }
-            List<List<Match>> matchSubsets = SubsetFactory.orderedSubsetsOfSize(matches, 3);
+            List<List<Match>> matchSubsets = SubsetFactory.orderedSubsetsOfSize(matches, NUMBER_OF_EVENTS_PER_SLIP);
             List<BetSlip> arbitrageSlips;
             Map.Entry<List<BetSlip>, BetSlip> summarizedSlipsPlusbonus;
             Map.Entry<List<BetSlip>, BetSlip> mostProfitableCombinationMap = null;
@@ -104,10 +108,15 @@ public class SlipCreate {
                 j++;
             }
 
-            System.out.println(j + " combinations checked out");
+            System.out.println(j + "combinations checked out");
             BetSlip choosenBonusSlip = mostProfitableCombinationMap.getValue();
             List<BetSlip> mostProfitableCombination = mostProfitableCombinationMap.getKey();
 
+            if(args.length==1){
+                double intendedPayout= Double.parseDouble(args[0]);
+            }if(args.length>1){
+                throw new RuntimeException("There can not be more than one Arguement;");
+            }else{
             if (BONUS > 0 && TOTAL_AMOUNT <= 0) {
                 ArbitrageBonusRetriever.setStakes(BONUS, choosenBonusSlip, mostProfitableCombination);
             } else if (TOTAL_AMOUNT > 0 && BONUS <= 0) {
@@ -115,10 +124,14 @@ public class SlipCreate {
             } else {
                 throw new IllegalStateException("Bonus and Total amount can't both be positive");
             }
+            }
+
+
+            ps.println("###");
             ps.println("Slips: ");
             AtomicInteger i = new AtomicInteger();
             mostProfitableCombination.forEach(betSlip -> {
-                ps.println(i.getAndIncrement() + "" + betSlip.printPossibilities(choosenBonusSlip.getPayout(),NUMBER_OF_ACCOUNTS));
+                ps.println(i.getAndIncrement() + " " + betSlip.printPossibilities(choosenBonusSlip.getPayout(),NUMBER_OF_ACCOUNTS));
             });
             ps.println();
             double totalStake = BetSlip.totalStake(mostProfitableCombination);
@@ -126,14 +139,16 @@ public class SlipCreate {
             double stakeFromBalance = totalStake - BONUS;
             ps.println("Total stake from account balance: " + stakeFromBalance);
             double payout = choosenBonusSlip.getPayout();
+            Reactualise.setPayoutTemp(payout);
             ps.println("Expected payouts: " + Stream.iterate(payout, (a)-> a+payout)
                     .limit(NUMBER_OF_ACCOUNTS)
                     .map(a ->
-                            new AbstractMap.SimpleEntry<String,String>(" "+a.intValue()/payout+" ",
+                            new AbstractMap.SimpleEntry<String,String>(" "+Math.ceil(a.intValue()/payout)+" ",
                                     " "+a+" "))
                     .toList());
             double profit = calculateGain(mostProfitableCombination.stream().map(BetSlip::getMultiplier).toList());
-            ps.println("Profit (%): " + profit);
+            ps.println("Profit relative to Stake (%): " + profit);
+            ps.println("Profitability: "+profitablitityOf(mostProfitableCombination,choosenBonusSlip));
             ps.println("Profit: " + (payout - stakeFromBalance) + " ~ " + (BONUS + MultiplierStakeHandler.round(profit * totalStake, 2)));
             ps.println("Payout: " + TOTAL_AMOUNT * (1 + profit));
             ps.println("###");

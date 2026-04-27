@@ -1,0 +1,47 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Manchester United vs Brentford: 1,997 3,88 3,89
+Espanyol vs Levante UD: 2,136 3,375 3,985
+Cagliari Calcio vs Atlanta: 4,915 3,99 1,781
+Lazio vs Udinese Calcio: 2,165 3,29 4,005
+Baltika Kalinigrad vs Akron Tolyatti: 1,71 4,05 5,44
+Orlando Magic vs Detroit pistons: 2,375 e2 1,668
+
+
+
+
+###
+Slips: 
+0 Events: [Baltika Kalinigrad vs Akron Tolyatti: HOME_WIN 1.71, Cagliari Calcio vs Atlanta: AWAY_WIN 1.781, Orlando Magic vs Detroit pistons: AWAY_WIN 1.668]
+Multiplier: 5.079
+Stakes: [ 1 = 108016.03 ]
+
+1 Events: [Baltika Kalinigrad vs Akron Tolyatti: HOME_WIN 1.71, Cagliari Calcio vs Atlanta: AWAY_WIN 1.781, Orlando Magic vs Detroit pistons: HOME_WIN 2.375]
+Multiplier: 7.447
+Stakes: [ 1 = 73669.05 ]
+
+2 Events: [Baltika Kalinigrad vs Akron Tolyatti: AWAY_WIN 5.44]
+Multiplier: 5.44
+Stakes: [ 1 = 100848.06 ]
+
+3 Events: [Baltika Kalinigrad vs Akron Tolyatti: DRAW 4.05]1
+Multiplier: 4.05
+Stakes: [ 1 = 135460.11 ]
+
+4 Events: [Baltika Kalinigrad vs Akron Tolyatti: HOME_WIN 1.71, Cagliari Calcio vs Atlanta: DRAW 3.99]1
+Multiplier: 6.822
+Stakes: [ 1 = 80418.27 ]
+
+5 Events: [Baltika Kalinigrad vs Akron Tolyatti: HOME_WIN 1.71, Cagliari Calcio vs Atlanta: HOME_WIN 4.915]
+Multiplier: 8.404
+Stakes: [ 1 = 65280.04 ]
+
+
+Total stake: 563691.5700000001
+Total stake from account balance: 455675.54000000004
+Expected payouts: [ 1.0 = 548613.41 ]
+Profit relative to Stake (%): -0.026748890306761374
+Profitability: 0.8604084675425007
+Profit: 92937.87 ~ 92937.91
+Payout: -914943.6357115166
+###
