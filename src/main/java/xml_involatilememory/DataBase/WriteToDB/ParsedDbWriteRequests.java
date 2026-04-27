@@ -16,4 +16,11 @@ public record ParsedDbWriteRequests(
         transactionRequests = List.copyOf(transactionRequests);
         betSlipRequests = List.copyOf(betSlipRequests);
     }
+    public List<TransactionRequest> transactions() {
+        return transactionRequests;
+    }
+
+    public List<BetSlipRequest> betSlips() {
+        return betSlipRequests;
+    }
 }
