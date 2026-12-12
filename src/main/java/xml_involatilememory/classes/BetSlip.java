@@ -41,17 +41,32 @@ public class BetSlip {
         Arrays.stream(events).forEach(this::addEvent);
     }
 
-    public double getMultiplier() {
+    public void removeEvents(EventInformation... events){
+        Null.checkNull(events);
+        Arrays.stream(events).forEach(this::removeEvent);
+    }
+    public void removeEvent(EventInformation event){
+        this.events.remove(event);
+    }
+
+    private double getAccumulatorBonus(){
+        return (events.size()<3 || this.isWithBonus())?1.0:1.03;
+    }
+
+    private double getProductsOfEventOdds(){
         Collection<EventInformation> events=this.getEvents();
         if(events.isEmpty()){
             throw new IllegalStateException("No events on this slip ");
         }
-        double accumulatorBonus=(events.size()<3 || this.isWithBonus())?1.0:1.03;
         double multiplierProduckt=1;
         for(EventInformation eI:events){
             multiplierProduckt= roundDown(multiplierProduckt * eI.getMultiplier(),3);
         }
-        return roundDown(multiplierProduckt * accumulatorBonus,3);
+        return multiplierProduckt;
+    }
+
+    public double getMultiplier() {
+        return roundDown(this.getProductsOfEventOdds() * this.getAccumulatorBonus(),3);
     }
 
     public void setStake(double stake) {
@@ -70,14 +85,24 @@ public class BetSlip {
     @Override
     public String toString() {
 
-        return "Events: "+this.events+
-                "\nMultiplier: "+this.getMultiplier()+
-                "\nStake: "+this.getStake();
+        String multiplierString;
+        if(Objects.equals(this.getMultiplier(), this.getProductsOfEventOdds())){
+            multiplierString = "Multiplier: " + this.getMultiplier();
+        }else {
+            multiplierString = "Multiplier: %s x %s => %s (verif: %s)".formatted(getAccumulatorBonus(), getProductsOfEventOdds(), this.getMultiplier(), getProductsOfEventOdds() * getStake());
+        }
+        multiplierString += (isWithBonus()?" (payout = %s)".formatted(this.getPayout()):"");
+
+        return """
+                Events: %s
+                %s 
+                Stake: %s
+                """.formatted(this.events, multiplierString, this.getStake() );
     }
 
 
     public String printPossibilities(double desiredPayout, int numberOfPossibilieties) {
-
+        //return this.toString();
         return "Events: "+this.events+
                 "\nMultiplier: "+this.getMultiplier()+
                 "\nStakes: "+this.getBetPosibilities(desiredPayout,numberOfPossibilieties).entrySet().stream()

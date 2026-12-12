@@ -1,0 +1,34 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+#Detroit Tigers vs Baltimore Orioles: 1.58 e2 2.581
+#San Diego Padres vs Colorado Rockies: 1.58 e2 2.413
+#New York Mets vs Atlanta Braves: 2.31 e2 1.702
+#Los Angeles Dodgers vs Seattle Mariners: 1.665 e2 2.382
+
+Tampa Bay Rays vs Texas Rangers: 1.66 e2 2.392
+#Athletics vs Boston Red Sox: 2.478 e2 1.621
+#Los Angeles Dodgers vs Seattle Mariners: 1.681 e2 2.351
+#Saitama Seibu Lions vs Orix Buffaloes: 1.6 e2 2.432
+
+
+
+
+###
+Slips: 
+0 Events: [Tampa Bay Rays vs Texas Rangers: HOME_WIN 1.66]
+Multiplier: 1.66
+Stakes: [ 1 = 260636.5 ]
+
+1 Events: [Tampa Bay Rays vs Texas Rangers: AWAY_WIN 2.392]
+Multiplier: 2.392
+Stakes: [ 1 = 180876.51 ]
+
+
+Total stake: 441513.01
+Total stake from account balance: 641513.01
+Expected payouts: [ 1.0 = 432656.59 ]
+Profit relative to Stake (%): -0.02005923000987177
+Profitability: 0.9660200668896319
+Profit: -208856.41999999998 ~ -208856.41
+Payout: 432656.58918065147
+###

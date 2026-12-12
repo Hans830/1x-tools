@@ -1,0 +1,38 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Los Angeles Angels vs Milwaukee Brewers: 2.434 e2 1.64
+#Seattle Mariners vs Minnesota Twins: 1.64 e2 2.434
+#San Diego Padres vs San Francisco Giants: 1.719 e2 2.28
+#Seattle Mariners vs Minnesota Twins: 1.668 e2 2.376
+#Tampa Bay Rays vs Chicago White Sox: 1.628 e2 2.461
+#Dynamo Makhachkala vs Lokomotiv Moscow: 3.615 3.465 2.221
+#Baltika Kaliningrad vs Dynamo Moscow: 3.075 3.34 2.557
+
+#Los Angeles Dodgers vs Boston red Sox: 1.628 e2 2.461
+
+#Saitama Seibu Lions vs Orix Buffaloes: 1.6 e2 2.432
+
+
+
+
+
+
+###
+Slips: 
+0 Events: [Los Angeles Angels vs Milwaukee Brewers: AWAY_WIN 1.64]
+Multiplier: 1.64
+Stakes: [ 1 = 745216.24 ]
+
+1 Events: [Los Angeles Angels vs Milwaukee Brewers: HOME_WIN 2.434]
+Multiplier: 2.434
+Stakes: [ 1 = 502117.77 ]
+
+
+Total stake: 1247334.01
+Total stake from account balance: 1447334.01
+Expected payouts: [ 1.0 = 1222154.63 ]
+Profit relative to Stake (%): -0.020186548846342734
+Profitability: 0.9662119967132291
+Profit: -225179.38000000012 ~ -225179.37
+Payout: 1222154.631281296
+###

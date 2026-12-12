@@ -1,0 +1,36 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Pittsburgh Pirates vs St. Louis Cardinals: 1.665 e2 2.382
+New York Yankees vs Tampa Bay Rays: 1.691 e2 2.33
+Athletics vs Houston Astros: 2.413 e2 1.65
+# Brentford vs Sunderland: 1.665 4.21 5.63
+# Montenegro vs Cyprus: 1.769 3.76 5
+
+
+###
+Slips: 
+0 Events: [Pittsburgh Pirates vs St. Louis Cardinals: HOME_WIN 1.665, Athletics vs Houston Astros: AWAY_WIN 1.65, New York Yankees vs Tampa Bay Rays: HOME_WIN 1.691]
+Multiplier: 4.645
+Stakes: [ 1 = 99000.0 ]
+
+1 Events: [Pittsburgh Pirates vs St. Louis Cardinals: HOME_WIN 1.665, Athletics vs Houston Astros: AWAY_WIN 1.65, New York Yankees vs Tampa Bay Rays: AWAY_WIN 2.33]
+Multiplier: 6.592
+Stakes: [ 1 = 69759.56 ]
+
+2 Events: [Pittsburgh Pirates vs St. Louis Cardinals: AWAY_WIN 2.382]
+Multiplier: 2.382
+Stakes: [ 1 = 193054.16 ]
+
+3 Events: [Pittsburgh Pirates vs St. Louis Cardinals: HOME_WIN 1.665, Athletics vs Houston Astros: HOME_WIN 2.413]
+Multiplier: 4.017
+Stakes: [ 1 = 114477.22 ]
+
+
+Total stake: 476290.94999999995
+Total stake from account balance: 377290.94999999995
+Expected payouts: [ 1.0 = 459854.99 ]
+Profit relative to Stake (%): -0.03450818356817301
+Profitability: 0.8339804543693077
+Profit: 82564.04000000004 ~ 82564.06
+Payout: -917217.2256102357
+###

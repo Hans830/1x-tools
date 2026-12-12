@@ -16,6 +16,8 @@ module xml_involatilememory.betting {
     requires java.naming;
     requires protobuf.java;
     requires java.sql;
+    requires com.fasterxml.jackson.databind;
+    requires java.net.http;
 
     opens xml_involatilememory.betting to javafx.fxml;
     exports xml_involatilememory.betting;

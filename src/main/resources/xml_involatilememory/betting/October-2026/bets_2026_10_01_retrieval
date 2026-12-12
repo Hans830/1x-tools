@@ -1,0 +1,48 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Utah mammoth vs Chicago Blackhawks: 1.838 4.465 3.795
+Atlanta Braves vs Philadelphia Philies: 1.96 e2 1.96
+Vancouver Canucks vs Edmonton Oilers: 3.895 4.72 1.777
+#Dallas Stars vs St. Louis Blues: 1.817 4.465 3.895
+
+
+
+
+###
+Slips: 
+0 Events: [Atlanta Braves vs Philadelphia Philies: HOME_WIN 1.96, Vancouver Canucks vs Edmonton Oilers: AWAY_WIN 1.777, Utah mammoth vs Chicago Blackhawks: HOME_WIN 1.838]
+Multiplier: 6.399
+Stakes: [ 1 = 239000.0 ]
+
+1 Events: [Atlanta Braves vs Philadelphia Philies: HOME_WIN 1.96, Vancouver Canucks vs Edmonton Oilers: AWAY_WIN 1.777, Utah mammoth vs Chicago Blackhawks: DRAW 4.465]
+Multiplier: 16.013
+Stakes: [ 1 = 95507.47 ]
+
+2 Events: [Atlanta Braves vs Philadelphia Philies: HOME_WIN 1.96, Vancouver Canucks vs Edmonton Oilers: AWAY_WIN 1.777, Utah mammoth vs Chicago Blackhawks: AWAY_WIN 3.795]
+Multiplier: 13.61
+Stakes: [ 1 = 112370.39 ]
+
+3 Events: [Atlanta Braves vs Philadelphia Philies: AWAY_WIN 1.96]
+Multiplier: 1.96
+Stakes: [ 1 = 780286.23 ]
+
+4 Events: [Atlanta Braves vs Philadelphia Philies: HOME_WIN 1.96, Vancouver Canucks vs Edmonton Oilers: DRAW 4.72]
+Multiplier: 9.251
+Stakes: [ 1 = 165318.46 ]
+
+5 Events: [Atlanta Braves vs Philadelphia Philies: HOME_WIN 1.96, Vancouver Canucks vs Edmonton Oilers: HOME_WIN 3.895]
+Multiplier: 7.634
+Stakes: [ 1 = 200335.48 ]
+
+
+636,840.5498281787-202553.26
+824,869.139-540315-284,554.139
+
+Total stake: 1592818.0299999998
+Total stake from account balance: 1353818.0299999998
+Expected payouts: [ 1.0 = 1529361.0 ]
+Profit relative to Stake (%): -0.039839455278802324
+Profitability: 0.7344895333070772
+Profit: 175542.9700000002 ~ 175543.0
+Payout: -912152.5174851378
+###

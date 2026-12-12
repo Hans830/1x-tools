@@ -1,0 +1,53 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+#Borussia Monchengladbach vs Eintracht Frankfurt: 3 4.105 2.28
+Angers vs Strasbourg: 3.965 3.78 2.004
+Stade Brestois 29 vs Troyes AC: 1.859 4.025 4.365
+#Washington Wizards vs Charlotte Hornets: 1.93 e2 1.93
+#Portland Trail Blazers vs Atlanta Hawks: 1.857 e2 2.009
+#Minnesota Wild vs Winnipeg jets: 1.879 4.515 3.605
+#Tampa Bay Lightning vs Pittsburgh Penguins: 2.143 4.315 3.005
+Chicago BlackHawks vs Utah Mammoth: 3.775 4.565 1.827
+#Dallas Stars vs St. Louis Blues: 1.948 4.36 3.365
+___Werder Bremen vs Bayer 04 Leverkusen: 3.9 4.41 1.878
+
+###
+Payout: 680500.0
+Slips: 
+0 Events: [Stade Brestois 29 vs Troyes AC: HOME_WIN 1.859, Angers vs Strasbourg: AWAY_WIN 2.004, Chicago BlackHawks vs Utah Mammoth: AWAY_WIN 1.827, ___Werder Bremen vs Bayer DUMMY 1.878]
+Multiplier: 12.779 (payout = 1277900.0)
+Stake: 100000.0
+
+1 Events: [Stade Brestois 29 vs Troyes AC: HOME_WIN 1.859, Angers vs Strasbourg: AWAY_WIN 2.004, Chicago BlackHawks vs Utah Mammoth: DRAW 4.565]
+Multiplier: 1.03 x 17.004 => 17.514 (verif: 660684.29856)
+Stake: 38854.64
+
+2 Events: [Stade Brestois 29 vs Troyes AC: HOME_WIN 1.859, Angers vs Strasbourg: AWAY_WIN 2.004, Chicago BlackHawks vs Utah Mammoth: HOME_WIN 3.775]
+Multiplier: 1.03 x 14.061 => 14.482 (verif: 660717.53157)
+Stake: 46989.37
+
+3 Events: [Stade Brestois 29 vs Troyes AC: AWAY_WIN 4.365]
+Multiplier: 4.365
+Stake: 155899.2
+
+4 Events: [Stade Brestois 29 vs Troyes AC: DRAW 4.025]
+Multiplier: 4.025
+Stake: 169068.33
+
+5 Events: [Stade Brestois 29 vs Troyes AC: HOME_WIN 1.859, Angers vs Strasbourg: DRAW 3.78]
+Multiplier: 7.027
+Stake: 96840.76
+
+6 Events: [Stade Brestois 29 vs Troyes AC: HOME_WIN 1.859, Angers vs Strasbourg: HOME_WIN 3.965]
+Multiplier: 7.37
+Stake: 92333.79
+
+
+Total stake:- (odds changed during match)
+Total stake from account balance: 584933 ~
+Expected payouts: [ 1.0 = 662000.0 ]
+Profit relative to Stake (%): 0.041734456169846994
+Profitability: 1.511958313594957
+Profit: 77067
+Payout: -1.041734456169847
+###

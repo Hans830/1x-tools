@@ -1,0 +1,33 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Cincinnati Reds vs Cleveland Guardians: 1.66 e2 2.392
+#New York Mets vs Atlanta Braves: 2.392 e2 1.66
+#Tampa Bay Rays vs Texas Rangers: 1.60 e2 2.529
+#Minnesota Twins vs Kansas City Royals: 1.665 e2 2.382
+#San Francisco Giants vs Milwaukee Brewers: 2.291 vs 1.713
+
+
+
+
+
+
+
+###
+Slips: 
+0 Events: [Cincinnati Reds vs Cleveland Guardians: HOME_WIN 1.66]
+Multiplier: 1.66
+Stakes: [ 1 = 1351049.07 ]
+
+1 Events: [Cincinnati Reds vs Cleveland Guardians: AWAY_WIN 2.392]
+Multiplier: 2.392
+Stakes: [ 1 = 937600.95 ]
+
+
+Total stake: 2288650.01
+Total stake from account balance: 2337650.01
+Expected payouts: [ 1.0 = 2242741.45 ]
+Profit relative to Stake (%): -0.02005923000987177
+Profitability: 0.9660200668896319
+Profit: -94908.55999999959 ~ -94908.56
+Payout: 2242741.443237907
+###

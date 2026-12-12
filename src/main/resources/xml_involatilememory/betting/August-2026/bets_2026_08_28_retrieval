@@ -1,0 +1,50 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Washington Nationals vs Miami Marlins: 2.33 e2 1.691
+Cleveland Guardians vs Kansas City Royals: 1.783 e2 2.175
+Tampa Bay Rays vs San Diego Padres: 1.782 e2 2.175
+New York Yankees vs Boston Red Sox: 1.681 e2 2.351
+Lille OSC vs Paris Saint-Germain: 5.38 4.165 1.696
+Crystal Palace vs Manchester City: 5.03 4.265 1.718
+
+#RasenBallsport Leipzig vs Borussia Monchengladbach: 1.626 4.62 5.43
+
+
+
+
+
+###
+Slips: 
+0 Events: [Crystal Palace vs Manchester City: AWAY_WIN 1.718, Lille OSC vs Paris Saint-Germain: AWAY_WIN 1.696, New York Yankees vs Boston Red Sox: HOME_WIN 1.681]
+Multiplier: 4.896
+Stakes: [ 1 = 50000.0 ]
+
+1 Events: [Crystal Palace vs Manchester City: AWAY_WIN 1.718, Lille OSC vs Paris Saint-Germain: AWAY_WIN 1.696, New York Yankees vs Boston Red Sox: AWAY_WIN 2.351]
+Multiplier: 7.053
+Stakes: [ 1 = 34708.64 ]
+
+2 Events: [Crystal Palace vs Manchester City: AWAY_WIN 1.718, Lille OSC vs Paris Saint-Germain: DRAW 4.165]
+Multiplier: 7.155
+Stakes: [ 1 = 34213.84 ]
+
+3 Events: [Crystal Palace vs Manchester City: AWAY_WIN 1.718, Lille OSC vs Paris Saint-Germain: HOME_WIN 5.38]
+Multiplier: 9.242
+Stakes: [ 1 = 26487.78 ]
+
+4 Events: [Crystal Palace vs Manchester City: DRAW 4.265]
+Multiplier: 4.265
+Stakes: [ 1 = 57397.43 ]
+
+5 Events: [Crystal Palace vs Manchester City: HOME_WIN 5.03]
+Multiplier: 5.03
+Stakes: [ 1 = 48668.0 ]
+
+
+Total stake: 251475.69
+Total stake from account balance: 201475.69
+Expected payouts: [ 1.0 = 244800.0 ]
+Profit relative to Stake (%): -0.02654593808279893
+Profitability: 0.8664868554789201
+Profit: 43324.31 ~ 43324.34
+Payout: -851142.8298429528
+###
