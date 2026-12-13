@@ -1,0 +1,35 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+Atletico Madrid vs Barcelona; 3,86 4,57 1,86
+Phoenix Suns vs Portland Trail Blazers; 1,689 e2 2,334
+Liverpool vs Paris SG; 2,42 4,235 2,733
+#Aston Villa vs Bologna; 1,676 4,265 5,43
+#philadelphia 76ers vs Orlando Magic; 1,78 e2 2,18
+###
+Slips: 
+0Events: [Atletico Madrid vs Barcelona AWAY_WIN 1.86, Liverpool vs Paris SG HOME_WIN 2.42, Phoenix Suns vs Portland Trail Blazers HOME_WIN 1.689]3
+Multiplier: 7.602
+Stake: 50000.0
+1Events: [Atletico Madrid vs Barcelona AWAY_WIN 1.86, Liverpool vs Paris SG HOME_WIN 2.42, Phoenix Suns vs Portland Trail Blazers AWAY_WIN 2.334]3
+Multiplier: 10.505
+Stake: 36182.77
+2Events: [Atletico Madrid vs Barcelona HOME_WIN 3.86]3
+Multiplier: 3.86
+Stake: 98471.5
+3Events: [Atletico Madrid vs Barcelona DRAW 4.57]3
+Multiplier: 4.57
+Stake: 83172.87
+4Events: [Atletico Madrid vs Barcelona AWAY_WIN 1.86, Liverpool vs Paris SG DRAW 4.235]3
+Multiplier: 7.877
+Stake: 48254.41
+5Events: [Atletico Madrid vs Barcelona AWAY_WIN 1.86, Liverpool vs Paris SG AWAY_WIN 2.733]3
+Multiplier: 5.083
+Stake: 74778.67
+
+Total stake: 390860.22000000003
+Total stake from account balance: 340860.22000000003
+Expected payout: 380100.0
+Profit (%): -0.02752959786475175
+Profit: 39239.77999999997 ~ 39239.78
+Payout: 524161.4786779707
+###

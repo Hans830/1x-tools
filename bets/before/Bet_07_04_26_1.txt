@@ -1,9 +1,8 @@
 Account: Divine Eric Divine 1504141171
-
 (HOME_WIN DRAW AWAY_WIN DUMMY)
 
 Real Madrid vs Fc Bayern München; 2,639 4,18 2,518
-Sporting clube de portugal vs Arsenal; 4,28 3,69 1,98
+Sporting clube de portugal vs 2.11; 4,28 3,69 1,98
 Brooklyn Nets vs Milwaukee Bucks; e0 2,211 e2 1,76
 
 ###
@@ -27,7 +26,7 @@ Stake: 68322.03
 Multiplier: 2.211
 Stake: 227338.4
 
-Total stake. 518469.56000000006
+Total stake: 511,511.26
 Expected payout: 502645.21
 Actual payout: 502645.20
 Profit (%): -0.03052128314945491

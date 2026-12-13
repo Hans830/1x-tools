@@ -1,0 +1,49 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+New York Yankees vs Houston Astros: 1.66 e2 2.392
+#Washington Nationals vs Colorado Rockies: 1.732 e2 2.257
+#St. Louis Cardinals vs Baltimore Orioles: 2.051 e2 1.876
+Crstal Palace vs Manchester City: 5.03 4.265 1.718
+FSV Mainz 05 vs Paderborn 07: 1.717 4.265 5.01
+#RasenBallsport Leipzig vs Borussia Monchengladbach: 1.626 4.62 5.43
+
+
+###
+Slips: 
+0 Events: [Crstal Palace vs Manchester City: AWAY_WIN 1.718, FSV Mainz 05 vs Paderborn 07: HOME_WIN 1.717, New York Yankees vs Houston Astros: HOME_WIN 1.66]
+Multiplier: 4.895
+Stakes: [ 1 = 140000.0 ]
+
+1 Events: [Crstal Palace vs Manchester City: AWAY_WIN 1.718, FSV Mainz 05 vs Paderborn 07: HOME_WIN 1.717, New York Yankees vs Houston Astros: AWAY_WIN 2.392]
+Multiplier: 7.265
+Stakes: [ 1 = 94328.98 ]
+
+2 Events: [Crstal Palace vs Manchester City: AWAY_WIN 1.718, FSV Mainz 05 vs Paderborn 07: AWAY_WIN 5.01]
+Multiplier: 8.607
+Stakes: [ 1 = 79621.24 ]
+
+3 Events: [Crstal Palace vs Manchester City: AWAY_WIN 1.718, FSV Mainz 05 vs Paderborn 07: DRAW 4.265]
+Multiplier: 7.327
+Stakes: [ 1 = 93530.78 ]
+
+4 Events: [Crstal Palace vs Manchester City: DRAW 4.265]
+Multiplier: 4.265
+Stakes: [ 1 = 160679.96 ]
+
+5 Events: [Crstal Palace vs Manchester City: HOME_WIN 5.03]
+Multiplier: 5.03
+Stakes: [ 1 = 136242.55 ]
+
+400002+203078+232619 = 835699 * (1 - 0.02) = 818,985.02
+
+1.66 = 493364.47
+2.392 = 342671.56
+
+Total stake: 704403.51
+Total stake from account balance: 564403.51
+Expected payouts: [ 1.0 = 685299.99 ]
+Profit relative to Stake (%): -0.027120092134445863
+Profitability: 0.8635465179979254
+Profit: 120896.47999999998 ~ 120896.51
+Payout: -850640.8163187377
+###

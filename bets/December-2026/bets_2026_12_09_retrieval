@@ -1,0 +1,35 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+PSV Einhoven vs Atletico Madrid: 3.8 4.165 1.952
+VfB Stuttgart VS Lille OSC: 2.096 3.945 3.51
+#Stade Rennais vs Dinamo zagreb: 1.824 3.95 4.355
+Dallas stars vs Toronto Mapple leaf: 1.877 4.615 3.55
+#Brooklyn Nets vs New Orleans Pelicans: 1.886 e2 1.976
+
+
+
+
+
+###
+Slips: 
+0 Events: [PSV Einhoven vs Atletico Madrid: AWAY_WIN 1.952]
+Multiplier: 1.952
+Stakes: [ 1 = 162169.01 ]
+
+1 Events: [PSV Einhoven vs Atletico Madrid: HOME_WIN 3.8]
+Multiplier: 3.8
+Stakes: [ 1 = 83303.66 ]
+
+2 Events: [PSV Einhoven vs Atletico Madrid: DRAW 4.165]
+Multiplier: 4.165
+Stakes: [ 1 = 76003.34 ]
+
+
+Total stake: 321476.01
+Total stake from account balance: 321477.01
+Expected payouts: [ 1.0 = 316553.9 ]
+Profit relative to Stake (%): -0.01531094500406054
+Profitability: 0.9696483224868896
+Profit: -4923.109999999986 ~ -4923.1
+Payout: 316553.8986438746
+###

@@ -5,11 +5,13 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
-public class Match {
+import static xml_involatilememory.classes.ArbitrageMixer.calculateGain;
+
+public class Match{
 
     public final Team home;
     public final Team away;
-    Set<EventInformation> eventInformation = new HashSet<>();
+    LinkedHashSet<EventInformation> eventInformation = new LinkedHashSet<>();
     private Instant startTime;
     private Instant endTime;
     private Date date;
@@ -162,6 +164,27 @@ public class Match {
             return (int) Duration.between(startTime, endTime).getSeconds();
         }
         return -1;
+    }
+
+    public static int compareBasedOnGainTo(Collection<EventInformation> eventsM1, Collection<EventInformation> eventsM2){
+        List<Double> multipliersForChosenEvent_this;
+        List<Double> multipliersForChosenEvent_other;
+        try {
+           multipliersForChosenEvent_this = eventsM1.stream().map(EventInformation::getMultiplier).toList();
+          multipliersForChosenEvent_other  = eventsM2.stream().map(EventInformation::getMultiplier).toList();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        double gainForThis= calculateGain(multipliersForChosenEvent_this);
+        double gainForOther= calculateGain(multipliersForChosenEvent_other);
+        if(gainForThis>gainForOther){
+            return 1;
+        }else if(gainForThis<gainForOther){
+            return -1;
+        }else if(gainForThis==gainForOther){
+            return 0;
+        }
+        throw new RuntimeException("Unexplainable error");
     }
 
 }

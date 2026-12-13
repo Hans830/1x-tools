@@ -1,0 +1,50 @@
+
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Golden State Warriors Vs Denver Nuggets: 2.045 e2 1.827
+Boston Celtics vs San Antonio Spurs: 2.167 e2 1.74
+Elche vs Sevilla: 4.09 3.72 1.991
+Auxerre Vs Toulouse: 4.365 3.895 1.888
+Seattle Kraken vs Washington Capitals: 3.65 4.92 1.806
+Philadelphia Flyers vs Calgary Flames: 1.847 4.665 3.63
+# Liverpool vs leeds United:  1.895 3.9 4.52
+
+###
+Slips: 
+0 Events: [Auxerre vs Toulouse: AWAY_WIN 1.888, Elche vs Sevilla: AWAY_WIN 1.991, Seattle Kraken vs Washington Capitals: AWAY_WIN 1.806]
+Multiplier: 6.788
+Stakes: [ 1 = 100000.0 ]
+
+1 Events: [Auxerre vs Toulouse: AWAY_WIN 1.888, Elche vs Sevilla: AWAY_WIN 1.991, Seattle Kraken vs Washington Capitals: DRAW 4.92]
+Multiplier: 19.048
+Stakes: [ 1 = 35636.29 ]
+
+2 Events: [Auxerre vs Toulouse: AWAY_WIN 1.888, Elche vs Sevilla: AWAY_WIN 1.991, Seattle Kraken vs Washington Capitals: HOME_WIN 3.65]
+Multiplier: 14.131
+Stakes: [ 1 = 48036.24 ]
+
+3 Events: [Auxerre vs Toulouse: AWAY_WIN 1.888, Elche vs Sevilla: DRAW 3.72]
+Multiplier: 7.023
+Stakes: [ 1 = 96653.86 ]
+
+4 Events: [Auxerre vs Toulouse: AWAY_WIN 1.888, Elche vs Sevilla: HOME_WIN 4.09]
+Multiplier: 7.721
+Stakes: [ 1 = 87916.08 ]
+
+5 Events: [Auxerre vs Toulouse: DRAW 3.895]
+Multiplier: 3.895
+Stakes: [ 1 = 174274.72 ]
+
+6 Events: [Auxerre vs Toulouse: HOME_WIN 4.365]
+Multiplier: 4.365
+Stakes: [ 1 = 155509.74 ]
+
+
+Total stake: 698026.93
+Total stake from account balance: 598026.93
+Expected payouts: [ 1.0 = 678800.0 ]
+Profit relative to Stake (%): -0.027544629406968883
+Profitability: 0.8077310794216878
+Profit: 80773.06999999995 ~ 80773.11
+Payout: -312621.0627167653
+###

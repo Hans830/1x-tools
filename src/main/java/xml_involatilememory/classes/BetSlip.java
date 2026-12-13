@@ -1,36 +1,24 @@
 package xml_involatilememory.classes;
 
-import xml_involatilememory.classes.BettingAccounts.Account;
-
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.*;
 
 public class BetSlip {
-
-    private final int ID;
-    private final Account account;
-    private LocalDate date;
     private Instant timeStamp;
-    private final TreeSet<EventInformation> events=new TreeSet<>();
+    private boolean withBonus;
+    private final LinkedHashSet<EventInformation> events=new LinkedHashSet<>();
     private double stake=-1;
-    private double multiplier=-1.0;
-    private Double totalBonusStake;
 
-
-    public BetSlip(int ID, Account account) {
-        Null.checkNull(account);
-        if(ID<=0){
-            throw new IllegalArgumentException("ID must be a positive integer "+ID);
-        }
-        this.ID = ID;
-        this.account = account;
+    public BetSlip(){
     }
-
-    public BetSlip(int ID, Account account, Collection<EventInformation> events) {
-        this(ID,account);
+    public BetSlip(Set<EventInformation> events) {
+        Null.checkNull(events);
+        this.addEvents(events);
     }
-
+    public BetSlip(Set<EventInformation> events, double stake) {
+        this(events);
+        setStake(stake);
+    }
 
     private static double round(double value, int decimalPlaces){
         return MultiplierStakeHandler.round(value, decimalPlaces);
@@ -39,12 +27,7 @@ public class BetSlip {
     private void addEvent(EventInformation event){
         Null.checkNull(event);
         if(!events.add(event)) {
-            return;
-        }
-        if(multiplier==-1){
-            multiplier=event.getMultiplier();
-        }else {
-            multiplier=round(multiplier*event.getMultiplier(),3);
+            throw new UnsupportedOperationException("The event was not added to the betslip");
         }
     }
 
@@ -58,6 +41,82 @@ public class BetSlip {
         Arrays.stream(events).forEach(this::addEvent);
     }
 
+    public void removeEvents(EventInformation... events){
+        Null.checkNull(events);
+        Arrays.stream(events).forEach(this::removeEvent);
+    }
+    public void removeEvent(EventInformation event){
+        this.events.remove(event);
+    }
+
+    private double getAccumulatorBonus(){
+        return (events.size()<3 || this.isWithBonus())?1.0:1.03;
+    }
+
+    private double getProductsOfEventOdds(){
+        Collection<EventInformation> events=this.getEvents();
+        if(events.isEmpty()){
+            throw new IllegalStateException("No events on this slip ");
+        }
+        double multiplierProduckt=1;
+        for(EventInformation eI:events){
+            multiplierProduckt= roundDown(multiplierProduckt * eI.getMultiplier(),3);
+        }
+        return multiplierProduckt;
+    }
+
+    public double getMultiplier() {
+        return roundDown(this.getProductsOfEventOdds() * this.getAccumulatorBonus(),3);
+    }
+
+    public void setStake(double stake) {
+        if (stake < 0) throw new IllegalArgumentException("Stake must be >= 0");
+        this.stake = Math.ceil(stake*100.0)/100.0;
+    }
+
+    public LinkedHashSet<EventInformation> getEvents() {
+        return new LinkedHashSet<>(this.events);
+    }
+
+    public double getStake() {
+        return stake;
+    }
+
+    @Override
+    public String toString() {
+
+        String multiplierString;
+        if(Objects.equals(this.getMultiplier(), this.getProductsOfEventOdds())){
+            multiplierString = "Multiplier: " + this.getMultiplier();
+        }else {
+            multiplierString = "Multiplier: %s x %s => %s (verif: %s)".formatted(getAccumulatorBonus(), getProductsOfEventOdds(), this.getMultiplier(), getProductsOfEventOdds() * getStake());
+        }
+        multiplierString += (isWithBonus()?" (payout = %s)".formatted(this.getPayout()):"");
+
+        return """
+                Events: %s
+                %s 
+                Stake: %s
+                """.formatted(this.events, multiplierString, this.getStake() );
+    }
+
+
+    public String printPossibilities(double desiredPayout, int numberOfPossibilieties) {
+        //return this.toString();
+        return "Events: "+this.events+
+                "\nMultiplier: "+this.getMultiplier()+
+                "\nStakes: "+this.getBetPosibilities(desiredPayout,numberOfPossibilieties).entrySet().stream()
+                .map(entry-> new AbstractMap.SimpleEntry<>(" "+entry.getKey()+" "," "+entry.getValue()+" ")).toList() +
+                "\n";
+    }
+
+    public Map<Integer,Double> getBetPosibilities(double atomicDesiredPayout, int numberOfPosibilities){
+        Map<Integer,Double> betPosibilities=new TreeMap<>();
+        for (double i=1.0;i<numberOfPosibilities+1;i++){
+            betPosibilities.put((int)i,Math.ceil((i * atomicDesiredPayout * 100.0) / this.getMultiplier() )/100);
+        }
+        return betPosibilities;
+    }
 
     public static double totalStake(List<BetSlip> betSlips) {
         if (betSlips == null) throw new NullPointerException("betSlips must not be null");
@@ -84,6 +143,9 @@ public class BetSlip {
         return determinant;
     }
 
+    public static Comparator<BetSlip> getComparator(){
+        return BetSlip::compare;
+    }
 
     public static int compare(BetSlip a,BetSlip b){
         int numberOfEvents=Math.min(a.getEvents().size(),b.getEvents().size());
@@ -101,118 +163,23 @@ public class BetSlip {
         
     }
 
-    public double calculateExpectedStake(){
-       return getEvents().stream().map(EventInformation::getMultiplier).reduce((a,b)->a*b).orElseThrow();
-    }
-
-
-
-    //----------------------------setter-------------------------------
-
-
-    public void setStake(double stake) {
-        if (stake < 0) throw new IllegalArgumentException("Stake must be >= 0");
-        this.stake = round(stake,2);
-    }
-
-    public void setMultiplier(double multiplier) {
-        if(multiplier<=1){
-            throw new IllegalArgumentException("Multiplier must be greater than 1 "+multiplier);
-        }
-        this.multiplier = multiplier;
-    }
-
-    public void setDate(LocalDate date) {
-        Null.checkNull(date);
-        if(date.isAfter(LocalDate.now())){
-            throw new IllegalArgumentException("The date must be a date before today "+date);
-        }
-        this.date = date;
-    }
-
-    public void setTimeStamp(Instant timeStamp) {
-        Null.checkNull(timeStamp);
-        if(timeStamp.isAfter(Instant.now())){
-            throw new IllegalArgumentException("The time must be a date before now "+timeStamp);
-        }
-        this.timeStamp = timeStamp;
-    }
-
-    public void setTotalBonusStake(Double totalBonusStake) {
-        Null.checkNull(totalBonusStake);
-        if(totalBonusStake<=0){
-            throw new IllegalArgumentException("The bonus Stake must be positive");
-        }
-        this.totalBonusStake = totalBonusStake;
-    }
-    //----------------------------getter-------------------------------
-
-
-    public int getID() {
-        return ID;
-    }
-
-    public static Comparator<BetSlip> getComparator(){
-        return BetSlip::compare;
-    }
-
     public double getPayout() {
         if(getStake()<0 || getMultiplier()<0){
             return -1;
         }
-        return  MultiplierStakeHandler.round(getStake()*getMultiplier(),2);
+        return  roundDown(getStake()*getMultiplier(),2);
     }
 
-    public double getMultiplier() {
-        if(multiplier<0){
-            throw new IllegalStateException("multiplier: "+multiplier);
-        }
-        return multiplier;
+    public double roundDown(double value, double decimalPlaces){
+        double decimalPlaceProtection=Math.pow(10,decimalPlaces);
+        return (double)((int)(value*decimalPlaceProtection))/decimalPlaceProtection;
     }
 
-    public double getStake() {
-        return stake;
+    public void setWithBonus(boolean withBonus) {
+        this.withBonus = withBonus;
     }
 
-    public Account getAccount() {
-        return account;
-    }
-
-    public Set<EventInformation> getEvents() {
-        return Set.copyOf(this.events);
-    }
-
-    public Double getTotalBonusStake() {
-        return totalBonusStake;
-    }
-
-    public Instant getTimeStamp() {
-        return timeStamp;
-    }
-
-    public LocalDate getDate() {
-        return date;
-    }
-
-    //----------------------------------utilities-------------------------
-
-    @Override
-    public String toString() {
-
-        return "Events: "+this.events+
-                "\nMultiplier: "+this.getMultiplier()+
-                "\nStake: "+this.getStake();
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(getAccount(),getID());
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (o == null || getClass() != o.getClass()) return false;
-        BetSlip betSlip = (BetSlip) o;
-        return getID() == betSlip.getID() && Objects.equals(getAccount(), betSlip.getAccount()) && Objects.equals(getEvents(), betSlip.getEvents());
+    public boolean isWithBonus() {
+        return withBonus;
     }
 }

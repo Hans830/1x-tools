@@ -1,0 +1,39 @@
+(HOME_WIN DRAW AWAY_WIN)
+
+
+#Crystal Palace vs West Ham United: 2,713 3,337 2,855
+Us Lecce vs AC Florenz: 3.655 3.37 2.245
+Edmonton Oilers vs Anaheim Ducks: 1.958 4.715 3.245
+#New York Knicks vs Atlanta Hawks: 1,465 e2 2,96
+Pittsburgh Penguins vs Philadelphia flyers: 2,153 4,315 2,986
+###
+Slips: 
+0Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Edmonton Oilers vs Anaheim Ducks: HOME_WIN 1.958, Pittsburgh Penguins vs Philadelphia flyers: HOME_WIN 2.153]
+Multiplier: 9.465
+Stake: 50000.0
+1Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Edmonton Oilers vs Anaheim Ducks: HOME_WIN 1.958, Pittsburgh Penguins vs Philadelphia flyers: AWAY_WIN 2.986]2
+Multiplier: 13.126
+Stake: 36054.4
+2Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Edmonton Oilers vs Anaheim Ducks: HOME_WIN 1.958, Pittsburgh Penguins vs Philadelphia flyers: DRAW 4.315]2
+Multiplier: 18.969
+Stake: 24948.6
+3Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Edmonton Oilers vs Anaheim Ducks: AWAY_WIN 3.245]2
+Multiplier: 7.285
+Stake: 64962.25
+4Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Edmonton Oilers vs Anaheim Ducks: DRAW 4.715]2
+Multiplier: 10.585
+Stake: 44709.49
+5Events: [Us Lecce vs AC Florenz: DRAW 3.37]2
+Multiplier: 3.37
+Stake: 140430.27
+6Events: [Us Lecce vs AC Florenz: HOME_WIN 3.655]2
+Multiplier: 3.655
+Stake: 129480.16
+
+Total stake: 490585.17000000004
+Total stake from account balance: 440585.17000000004
+Expected payout: 473250.0
+Profit (%): -0.03533570548113759
+Profit: 32664.829999999958 ~ 32664.83
+Payout: 519953.98721916624
+###

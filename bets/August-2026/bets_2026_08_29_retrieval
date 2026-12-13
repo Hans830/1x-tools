@@ -1,0 +1,35 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Milwaukee Brewers vs Texas Rangers: 1.64 e2 2.434
+New York Yankees vs Boston Red Sox: 1.743 e2 2.238
+Athleticsvs vs Baltimore Orioles: 2.219 e2 1.755
+#Detroit Tigers vs Los Angeles Dodgers: 2.371 e2 1.67
+
+
+###
+Slips: 
+0 Events: [Athleticsvs vs Baltimore Orioles: AWAY_WIN 1.755, New York Yankees vs Boston Red Sox: HOME_WIN 1.743, Milwaukee Brewers vs Texas Rangers: HOME_WIN 1.64]
+Multiplier: 5.015
+Stakes: [ 1 = 198000.0 ]
+
+1 Events: [Athleticsvs vs Baltimore Orioles: AWAY_WIN 1.755, New York Yankees vs Boston Red Sox: HOME_WIN 1.743, Milwaukee Brewers vs Texas Rangers: AWAY_WIN 2.434]
+Multiplier: 7.666
+Stakes: [ 1 = 129529.09 ]
+
+2 Events: [Athleticsvs vs Baltimore Orioles: AWAY_WIN 1.755, New York Yankees vs Boston Red Sox: AWAY_WIN 2.238]
+Multiplier: 3.927
+Stakes: [ 1 = 252857.15 ]
+
+3 Events: [Athleticsvs vs Baltimore Orioles: HOME_WIN 2.219]
+Multiplier: 2.219
+Stakes: [ 1 = 447485.35 ]
+
+
+Total stake: 1027871.6
+Total stake from account balance: 829871.6
+Expected payouts: [ 1.0 = 992969.99 ]
+Profit relative to Stake (%): -0.03395520080320354
+Profitability: 0.8237293631002962
+Profit: 163098.39 ~ 163098.41
+Payout: -844664.5160882443
+###

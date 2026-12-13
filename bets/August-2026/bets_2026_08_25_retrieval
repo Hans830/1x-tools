@@ -1,0 +1,48 @@
+(HOME_WIN DRAW AWAY_WIN DUMMY)
+
+Miami Marlins vs Boston Red Sox: 2.456 e2 1.63
+#New York Mets vs Milwaukee Brewers: 2.413 e2 1.65
+#Atlanta Braves vs Los Angeles Dodgers: 2.351 e2 1.681
+
+#Seattle Mariners vs Philadelphia philies: 1.876 e2 2.051
+
+#
+#Slips: 
+#0 Events: [Miami Marlins vs Boston Red Sox: AWAY_WIN 1.64]
+#Multiplier: 1.64
+#Stakes: [ 1 = 1221597.12 ]
+#
+#1 Events: [Miami Marlins vs Boston Red Sox: HOME_WIN 2.434]
+#Multiplier: 2.434
+#Stakes: [ 1 = 823097.49 ]
+#
+#
+#Total stake: 2044694.61
+#Total stake from account balance: 2129694.6100000003
+#Expected payouts: [ 1.0 = 2003419.27 ]
+#Profit relative to Stake (%): -0.020186548846342734
+#Profitability: 0.9662119967132291
+#Profit: -126275.34000000032 ~ -126275.33
+#Payout: 2003419.272581247
+#
+
+
+###
+Slips: 
+0 Events: [Miami Marlins vs Boston Red Sox: AWAY_WIN 1.63]
+Multiplier: 1.63
+Stakes: [ 1 = 44723.34 ]
+
+1 Events: [Miami Marlins vs Boston Red Sox: HOME_WIN 2.456]
+Multiplier: 2.456
+Stakes: [ 1 = 29682.02 ]
+
+
+Total stake: 74405.37
+Total stake from account balance: 159405.37
+Expected payouts: [ 1.0 = 72899.04 ]
+Profit relative to Stake (%): -0.020244738130200658
+Profitability: 0.9663192182410424
+Profit: -86506.33 ~ -86506.32
+Payout: 72899.0429713167
+###
