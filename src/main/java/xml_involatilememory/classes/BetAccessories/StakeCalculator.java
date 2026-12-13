@@ -41,7 +41,7 @@ public class StakeCalculator {
             }
 
             List<Double> multiplesOfPayout = Stream.iterate(payout, (a) -> a + payout)
-                    .limit(SlipCreate.NUMBER_OF_ACCOUNTS)
+                    .limit(1)
                     .toList();
             System.out.println("Multiples of Payout: " + multiplesOfPayout.stream().map(a ->
                             new AbstractMap.SimpleEntry<>(" " + (int) Math.ceil(a.intValue() / payout) + " ",

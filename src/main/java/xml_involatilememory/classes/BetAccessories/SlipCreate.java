@@ -1,260 +1,226 @@
 package xml_involatilememory.classes.BetAccessories;
 
-
-import xml_involatilememory.classes.*;
-import xml_involatilememory.parser.BetInputParser;
-import xml_involatilememory.parser.ParseResult;
-
-import java.io.*;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
-import static xml_involatilememory.classes.ArbitrageMixer.calculateGain;
-import static xml_involatilememory.classes.BetAccessories.FilePermissionUtil.makeReadOnly;
-import static xml_involatilememory.classes.BetAccessories.FilePermissionUtil.makeWritable;
-import static xml_involatilememory.classes.Match.compareBasedOnGainTo;
+import static xml_involatilememory.classes.BetAccessories.SlipCreateServer.CreationPackage;
+import static xml_involatilememory.classes.BetAccessories.SlipCreateServer.Method;
 
-public class SlipCreate {
+/** CLI client: parses arguments and submits one creation request to SlipCreateServer. */
+public final class SlipCreate {
+    private static final String DEFAULT_SERVER_URL = "http://127.0.0.1:8765/create";
 
-    private final static boolean SUMMARIZE = true;
-    private final static double TOTAL_AMOUNT = 584933;
-    private final static double BONUS = -100000;
-    private final static double MINIMUM_MULTIPLIER_THRESHOLD = 1.8;
-    private final static String FILE_PATH_STRING=
-            "C:\\Users\\lando\\softwareprojects\\IdeaProjects\\Betting\\src\\main\\resources\\xml_involatilememory\\betting\\December-2026\\bets_2026_12_11_retrieval";
-    private final static Path FILE_PATH=Path.of(FILE_PATH_STRING);
-    final static int NUMBER_OF_ACCOUNTS = 1;
-    private final static int NUMBER_OF_EVENTS_PER_SLIP=1;
-
-    private final static Comparator<Map.Entry<? extends Collection<BetSlip>,BetSlip>> PROFITABILITY =
-            (combination1,combination2)->{
-
-        double determinant1= profitablitityOf(combination1.getKey(),combination1.getValue());
-
-        double determinant2=profitablitityOf(combination2.getKey(),combination2.getValue());
-
-        /*one bet combination is more profitable than the other, the profit determinant calculated by
-        (((gain *(1+ choosen bonus betslip multiplier)+1)/(gain + 1)) is greater than that of the other
-         */
-                if(determinant1>determinant2){
-                    return 1;
-                }else if(determinant2>determinant1){
-                    return -1;
-                }
-                return 0;
-            };
-
-    public static double profitablitityOf(Collection<BetSlip> betSlips, BetSlip bonusSlip){
-        double gain1=calculateGain(betSlips.stream().map(BetSlip::getMultiplier).toList());
-        double chosenMultiplier1=bonusSlip.getMultiplier();
-        return (((gain1*(1.0+chosenMultiplier1))+1.0)/(gain1+1.0));
-    }
-
-
+    private SlipCreate() {}
 
     public static void main(String[] args) {
-
-        makeWritable(FILE_PATH_STRING);
-        System.out.println("Creating the matches for your given in put");
-        Reactualise.setFilePath(FILE_PATH);
-
-        List<Match> matchesTemp;
-        ParseResult parseResult;
-
-
-        String output;
-
-        try (InputStream is = Files.newInputStream(FILE_PATH);
-             InputStream is2 = Files.newInputStream(FILE_PATH)) {
-            parseResult = BetInputParser.parse(is);
-            output = stripComments(is2);
+        try {
+            CreationPackage requestData = parseArguments(args);
+            String serverUrl = System.getenv().getOrDefault("SLIP_CREATE_SERVER_URL", DEFAULT_SERVER_URL);
+            String response = sendToServer(requestData, URI.create(serverUrl));
+            System.out.println(response);
+        } catch (HelpRequestedException e) {
+            System.out.println(usage());
+        } catch (IllegalArgumentException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.err.println(usage());
+            System.exit(2);
         } catch (IOException e) {
-            System.out.println(FILE_PATH + " not found.");
-            return;
+            System.err.println("Could not contact the slip creation server: " + e.getMessage());
+            System.err.println("Start SlipCreateServer first. Default endpoint: " + DEFAULT_SERVER_URL);
+            System.exit(1);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Request interrupted.");
+            System.exit(1);
+        }
+    }
+
+    static CreationPackage parseArguments(String[] args) {
+        if (args.length == 0) {
+            throw new IllegalArgumentException("No arguments supplied.");
         }
 
-        try (OutputStream os = new FileOutputStream(String.valueOf(FILE_PATH));
-             PrintStream ps = new PrintStream(os, true)) {
+        boolean summarize = true;
+        Method method = null;
+        Double amount = null;
+        float minimumMultiplier = 1.0f;
+        int eventsPerSlip = 1;
+        String inputPath = null;
 
-            ps.print(output);
-
-
-            matchesTemp = parseResult.getMatches().stream()
-                    .sorted((m1, m2) -> compareBasedOnGainTo(m1.getInfoAllEvents(), m2.getInfoAllEvents())).toList().reversed();
-
-            if (matchesTemp.isEmpty()) {
-                throw new IllegalStateException("No matches in parse result");
-            }
-
-            Match temp = null;
-            List<Match> matches = new ArrayList<>();
-            for(Match match: matchesTemp){
-                if(match.getHome().getTeamName().trim().startsWith("___")){
-                    temp = match;
-                }else {
-                    matches.add(match);
+        for (int i = 0; i < args.length; i++) {
+            String token = args[i];
+            switch (token) {
+                case "--help", "-h" -> throw new HelpRequestedException();
+                case "--summarise" -> summarize = true;
+                case "--no-summarise" -> summarize = false;
+                case "--expected-payout", "--total-amount", "--bonus" -> {
+                    if (amount != null) {
+                        throw new IllegalArgumentException("Choose exactly one amount option.");
+                    }
+                    if (++i >= args.length) {
+                        throw new IllegalArgumentException(token + " requires an amount.");
+                    }
+                    amount = parseFiniteDouble(args[i], token);
+                    method = switch (token) {
+                        case "--expected-payout" -> Method.payout;
+                        case "--total-amount" -> Method.Total;
+                        default -> Method.Bonus;
+                    };
                 }
-            }
-            final Match completingMatch = temp;
-            assert (completingMatch != null);
-            List<List<Match>> matchSubsets = SubsetFactory.orderedSubsetsOfSize(matches, NUMBER_OF_EVENTS_PER_SLIP);
-            List<BetSlip> arbitrageSlips;
-            Map.Entry<List<BetSlip>, BetSlip> summarizedSlipsPlusbonus;
-            Map.Entry<List<BetSlip>, BetSlip> mostProfitableCombinationMap = null;
-
-            int j = 0;
-            if (matchSubsets.isEmpty()) {
-                throw new IllegalStateException("No match subsets could be made");
-            }
-            for (List<Match> matchSubset : matchSubsets) {
-                LinkedHashSet<Set<EventInformation>> matchesAsEventSets = matchesAsSetOFEvents(matchSubset);
-                arbitrageSlips = ArbitrageMixer.createArbitrageSlips(matchesAsEventSets);
-                if(SUMMARIZE) {
-                    summarizedSlipsPlusbonus = summarizeSlips(arbitrageSlips, matchSubset);
-                }else {
-                    summarizedSlipsPlusbonus = new AbstractMap.SimpleEntry<>( arbitrageSlips,arbitrageSlips.getFirst());
-                }
-                if (mostProfitableCombinationMap == null) {
-                    mostProfitableCombinationMap = summarizedSlipsPlusbonus;
-
-                } else {
-                    if (PROFITABILITY.compare(mostProfitableCombinationMap, summarizedSlipsPlusbonus) < 0) {
-                        mostProfitableCombinationMap = summarizedSlipsPlusbonus;
+                case "--events-per-slip" -> {
+                    if (++i >= args.length) {
+                        throw new IllegalArgumentException("--events-per-slip requires a value from 0 to 255.");
+                    }
+                    try {
+                        eventsPerSlip = Integer.parseInt(args[i]);
+                    } catch (NumberFormatException e) {
+                        throw new IllegalArgumentException("Event count must be an integer from 0 to 255.");
+                    }
+                    if (eventsPerSlip < 0 || eventsPerSlip > 255) {
+                        throw new IllegalArgumentException("Event count must be from 0 to 255.");
                     }
                 }
-                j++;
+                case "--minimum-multiplier" -> {
+                    if (++i >= args.length) {
+                        throw new IllegalArgumentException("--minimum-multiplier requires a number.");
+                    }
+                    try {
+                        minimumMultiplier = Float.parseFloat(args[i]);
+                    } catch (NumberFormatException e) {
+                        throw new IllegalArgumentException("Minimum multiplier must be a number.");
+                    }
+                    if (!Float.isFinite(minimumMultiplier)) {
+                        throw new IllegalArgumentException("Minimum multiplier must be finite.");
+                    }
+                }
+                default -> {
+                    if (token.startsWith("--")) {
+                        throw new IllegalArgumentException("Unknown option: " + token);
+                    }
+                    if (inputPath != null) {
+                        throw new IllegalArgumentException("Supply exactly one input file path.");
+                    }
+                    inputPath = token;
+                }
             }
-
-            System.out.println(j + "combinations checked out");
-            BetSlip choosenBonusSlip = mostProfitableCombinationMap.getValue();
-            List<BetSlip> mostProfitableCombination = mostProfitableCombinationMap.getKey();
-
-            if(args.length==1){
-                double intendedPayout= Double.parseDouble(args[0]);
-            }if(args.length>1){
-                throw new RuntimeException("There can not be more than one Arguement;");
-            }else{
-            if (BONUS > 0 && TOTAL_AMOUNT <= 0) {
-                ArbitrageBonusRetriever.setStakes(BONUS, choosenBonusSlip, mostProfitableCombination);
-            } else if (TOTAL_AMOUNT > 0 && BONUS <= 0) {
-                ArbitrageMixer.setBetSlipStakesBasedOnTotalStake(TOTAL_AMOUNT, mostProfitableCombination, BetSlip::getMultiplier, BetSlip::setStake);
-            } else {
-                throw new IllegalStateException("Bonus and Total amount can't both be positive");
-            }
-            }
-
-            StringBuilder summary = new StringBuilder();
-
-            summary.append("###");
-
-            summary.append("\n").append("Payout: ").append(choosenBonusSlip.getPayout());
-
-            summary.append("\nSlips: ");
-
-            EventInformation eventToCompleteBonus = completingMatch.getInfoAllEvents().stream().min(Comparator.comparingDouble(EventInformation::getMultiplier)).orElseThrow(() ->new RuntimeException("Error occured while trying to get the event with the minimum odd from %s.".formatted(completingMatch)));
-
-            choosenBonusSlip.addEvents(eventToCompleteBonus);
-            AtomicInteger i = new AtomicInteger();
-
-            mostProfitableCombination.forEach(betSlip -> {
-                summary.append("\n").append(i.getAndIncrement()).append(" ").append(betSlip);
-            });
-
-            choosenBonusSlip.removeEvent(eventToCompleteBonus);
-           summary.append("\n");
-            double totalStake = BetSlip.totalStake(mostProfitableCombination);
-            summary.append("\n").append("Total stake: ").append(totalStake);
-            double stakeFromBalance = totalStake - ((BONUS >= 0)?BONUS:0);
-            summary.append("\n").append("Total stake from account balance: ").append(stakeFromBalance);
-            double payout = choosenBonusSlip.getPayout();
-            Reactualise.setPayoutTemp(payout);
-            summary.append("\n").append("Expected payouts: ").append(Stream.iterate(payout, (a) -> a + payout)
-                    .limit(NUMBER_OF_ACCOUNTS)
-                    .map(a ->
-                            new AbstractMap.SimpleEntry<String, String>(" " + Math.ceil(a.intValue() / payout) + " ",
-                                    " " + a + " "))
-                    .toList());
-            double profit = calculateGain(mostProfitableCombination.stream().map(BetSlip::getMultiplier).toList());
-            summary.append("\n").append("Profit relative to Stake (%): ").append(profit);
-            summary.append("\n").append("Profitability: ").append(profitablitityOf(mostProfitableCombination, choosenBonusSlip));
-            summary.append("\n").append("Profit: ").append(payout - stakeFromBalance).append(" ~ ").append((BONUS>=0? BONUS: 0) + MultiplierStakeHandler.round(profit * totalStake, 2));
-            summary.append("\n").append("Payout: ").append(TOTAL_AMOUNT * (1 + profit));
-            summary.append("\n").append("###");
-            ps.println(summary);
-
-        } catch (Exception e) {
-            System.out.println("Output error " + e.getMessage());
         }
-        makeReadOnly(FILE_PATH_STRING);
-        System.out.println("Betslips Created");
+
+        if (method == null || amount == null) {
+            throw new IllegalArgumentException(
+                    "Supply one of --expected-payout, --total-amount, or --bonus with an amount.");
+        }
+        if (inputPath == null || inputPath.isBlank()) {
+            throw new IllegalArgumentException("Supply one input file path as a positional argument.");
+        }
+
+        String resolvedPath = Path.of(inputPath).toAbsolutePath().normalize().toString();
+        return new CreationPackage(
+                summarize,
+                method,
+                amount,
+                minimumMultiplier,
+                resolvedPath,
+                (byte) eventsPerSlip
+        );
+    }
+    private static String usage() {
+        return """
+            Slip creation client
+
+            Usage:
+              create-slips.sh [OPTIONS] INPUT_FILE
+              create-slips.sh INPUT_FILE [OPTIONS]
+
+            The input path may appear anywhere among the options. Relative paths
+            are resolved from the directory where you run the command. Quote paths
+            that contain spaces.
+
+            Required: choose exactly one amount option:
+              --expected-payout AMOUNT   Set a target payout.
+              --total-amount AMOUNT      Set the total stake.
+              --bonus AMOUNT             Set the bonus amount.
+
+            Optional:
+              --summarise                Enable summary processing (default).
+              --no-summarise             Disable summary processing.
+              --events-per-slip N        Events per slip, from 0 to 255 (default: 1).
+              --minimum-multiplier N     Minimum multiplier (default: 1.0).
+              -h, --help                 Show this help.
+
+            AMOUNT accepts an integer or a decimal using a period, for example 4567.8.
+
+            The SlipCreateServer must be running on this computer before you submit
+            a request. By default, the client contacts:
+              http://127.0.0.1:8765/create
+
+            The result is saved in a separate report file beside INPUT_FILE.
+
+            Examples:
+              create-slips.sh --bonus 10000 --events-per-slip 2 ./bets.txt
+              create-slips.sh ./data/bets.txt --total-amount 50000 --events-per-slip 3
+              create-slips.sh --expected-payout 75000 --minimum-multiplier 1.8 \\"/home/hans/December bets.txt\\"
+            """;
+    }
+
+    private static double parseFiniteDouble(String value, String option) {
+        try {
+            double parsed = Double.parseDouble(value);
+            if (!Double.isFinite(parsed)) {
+                throw new IllegalArgumentException(option + " amount must be finite.");
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(option + " requires a numeric amount.");
+        }
+    }
+
+    private static String sendToServer(CreationPackage data, URI endpoint)
+            throws IOException, InterruptedException {
+        List<String> fields = new ArrayList<>();
+        add(fields, "summarize", Boolean.toString(data.summarize()));
+        add(fields, "method", data.method().name());
+        add(fields, "amount", Double.toString(data.amount()));
+        add(fields, "minimumMultiplier", Float.toString(data.minimumMultiplier()));
+        add(fields, "filePath", data.filePath());
+        add(fields, "numberOfEventPerSlip", Integer.toString(Byte.toUnsignedInt(data.numberOfEventPerSlip())));
+
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofMinutes(10))
+                .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(String.join("&", fields)))
+                .build();
+        HttpResponse<String> response = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build()
+                .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IOException("Server returned HTTP " + response.statusCode() + ": " + response.body());
+        }
+        return response.body();
+    }
+
+    private static void add(List<String> fields, String key, String value) {
+        fields.add(encode(key) + "=" + encode(value));
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
 
-   private static LinkedHashSet<Set<EventInformation>> matchesAsSetOFEvents(List<Match> matches){
-       LinkedHashSet<Set<EventInformation>> outputSet=new LinkedHashSet<>();
-       for (Match match : matches) {
-           outputSet.add(match.getInfoAllEvents());
-       }
-       return outputSet;
-   }
-
-   public static Map.Entry<List<BetSlip>,BetSlip> summarizeSlips(List<BetSlip> betSlips, List<Match> matches){
-       Map<Match, TreeSet<MatchEvent>> possibleKeyMap = new LinkedHashMap<>();
-       BetSlip bonusSlip=ArbitrageBonusRetriever.getBestSlipForBonus(
-               (bs) -> bs.getEvents().stream().noneMatch(eI -> eI.getMultiplier() < MINIMUM_MULTIPLIER_THRESHOLD),
-               new ArrayList<>(betSlips));
-       bonusSlip.setWithBonus(true);
-
-       for(Match match:matches){
-           TreeSet<MatchEvent> value= new TreeSet<>();
-           for(EventInformation ei:match.getInfoAllEvents()){
-               value.add(ei.getEvent());
-           }
-           possibleKeyMap.put(match,value);
-       }
-
-       return new AbstractMap.SimpleEntry<>( ArbitrageBonusRetriever.summarizeSlips(matches, possibleKeyMap, betSlips, bonusSlip),bonusSlip);
-   }
-
-    public static String stripComments(InputStream inputStream) throws IOException {
-        if (inputStream == null) {
-            throw new NullPointerException("inputStream must not be null");
+    private static final class HelpRequestedException extends IllegalArgumentException {
+        private HelpRequestedException() {
+            super(usage());
         }
-
-        StringBuilder result = new StringBuilder();
-        boolean insideBlockComment = false;
-
-        try (BufferedReader reader =
-                     new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String trimmed = line.trim();
-
-                // Toggle block comment mode when a line is exactly ---
-                if (trimmed.equals("###")) {
-                    insideBlockComment = !insideBlockComment;
-                    continue;
-                }
-
-                // Ignore everything inside block comments
-                if (insideBlockComment) {
-                    continue;
-                }
-
-                // Ignore line comments starting with --
-                if (trimmed.startsWith("--")) {
-                    continue;
-                }
-
-                result.append(line).append(System.lineSeparator());
-            }
-        }
-
-        return result.toString();
     }
 }

@@ -1,23 +1,19 @@
 package xml_involatilememory.classes.BetAccessories;
 
+import java.math.BigInteger;
 import java.util.*;
+import java.util.function.Supplier;
 
 public class SubsetFactory {
 
-
     /**
-     * Creates all subsets of the given size from the input collection.
-     *
-     * Rules:
-     * - input must not contain duplicates
-     * - order inside each subset follows the input order
-     * - order of produced subsets also follows the input order
-     *
-     * Example:
-     * input: [A, B, C], size = 2
-     * output: [[A, B], [A, C], [B, C]]
+     * Creates a supplier that returns the ordered subsets of the given size.
+     * Each call returns a new LinkedHashSet, or null when no subsets remain.
      */
-    public static <T> List<List<T>> orderedSubsetsOfSize(Collection<T> input, int subsetSize) {
+    public static <T> Supplier<LinkedHashSet<T>> orderedSubsetsOfSize(
+            Collection<T> input,
+            int subsetSize
+    ) {
         Objects.requireNonNull(input, "input must not be null");
 
         if (subsetSize < 0) {
@@ -25,47 +21,77 @@ public class SubsetFactory {
         }
 
         List<T> elements = new ArrayList<>(input);
-
         ensureNoDuplicates(elements);
 
         if (subsetSize > elements.size()) {
             throw new IllegalArgumentException(
-                    "subsetSize (" + subsetSize + ") is greater than input size (" + elements.size() + ")"
+                    "subsetSize (" + subsetSize
+                            + ") is greater than input size (" + elements.size() + ")"
             );
         }
 
-        List<List<T>> result = new ArrayList<>();
-        buildSubsets(elements, subsetSize, 0, new ArrayList<>(), result);
-        return result;
+        int[] indices = new int[subsetSize];
+        for (int i = 0; i < subsetSize; i++) {
+            indices[i] = i;
+        }
+
+        return new Supplier<>() {
+            private boolean exhausted;
+            private final int setSize = input.size();
+            private final int subSetSize = subsetSize;
+
+            @Override
+            public LinkedHashSet<T> get() {
+                if (exhausted) {
+                    return null;
+                }
+
+                LinkedHashSet<T> subset = new LinkedHashSet<>();
+                for (int index : indices) {
+                    subset.add(elements.get(index));
+                }
+
+                advance();
+                return subset;
+            }
+
+
+            private void advance() {
+                if (subsetSize == 0) {
+                    exhausted = true;
+                    return;
+                }
+
+                int i = subsetSize - 1;
+
+                while (i >= 0 && indices[i] == elements.size() - subsetSize + i) {
+                    i--;
+                }
+
+                if (i < 0) {
+                    exhausted = true;
+                    return;
+                }
+
+                indices[i]++;
+
+                for (int j = i + 1; j < subsetSize; j++) {
+                    indices[j] = indices[j - 1] + 1;
+                }
+            }
+        };
     }
+
 
     private static <T> void ensureNoDuplicates(List<T> elements) {
         Set<T> seen = new HashSet<>();
+
         for (T element : elements) {
             if (!seen.add(element)) {
-                throw new IllegalArgumentException("Input contains duplicate element: " + element);
+                throw new IllegalArgumentException(
+                        "Input contains duplicate element: " + element
+                );
             }
-        }
-    }
-
-    private static <T> void buildSubsets(
-            List<T> elements,
-            int subsetSize,
-            int startIndex,
-            List<T> current,
-            List<List<T>> result
-    ) {
-        if (current.size() == subsetSize) {
-            result.add(new ArrayList<>(current));
-            return;
-        }
-
-        int remainingNeeded = subsetSize - current.size();
-
-        for (int i = startIndex; i <= elements.size() - remainingNeeded; i++) {
-            current.add(elements.get(i));
-            buildSubsets(elements, subsetSize, i + 1, current, result);
-            current.removeLast();
         }
     }
 }

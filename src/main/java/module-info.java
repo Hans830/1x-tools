@@ -18,6 +18,7 @@ module xml_involatilememory.betting {
     requires java.sql;
     requires com.fasterxml.jackson.databind;
     requires java.net.http;
+    requires jdk.httpserver;
 
     opens xml_involatilememory.betting to javafx.fxml;
     exports xml_involatilememory.betting;
