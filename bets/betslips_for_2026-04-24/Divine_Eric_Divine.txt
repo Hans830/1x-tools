@@ -1,4 +1,0 @@
-Events: [Us Lecce vs AC Florenz: AWAY_WIN 2.245, Crystal Palace vs West Ham United: HOME_WIN 2.713, Edmonton Oilers vs Anaheim Ducks: AWAY_WIN 3.245]
-Multiplier: 19.764
-Stake: 1.0
-
