@@ -99,7 +99,14 @@ export class ArbitrageMixer {
 
 export function validateMatchInputs(inputs: readonly MatchInput[]): Match[] {
   if (inputs.length === 0) throw new Error('Add at least one match.');
-  return inputs.map((input, index) => new Match(input.id || `match-${index + 1}`, input.home, input.away, input.events, input.setAside ?? false));
+  return inputs.map((input, index) => {
+    const homeSport = input.homeSport ?? input.sport;
+    const awaySport = input.awaySport ?? input.sport;
+    if (homeSport && awaySport && homeSport.toLocaleLowerCase() !== awaySport.toLocaleLowerCase()) {
+      throw new Error(`${input.home} and ${input.away} play different sports and cannot be paired.`);
+    }
+    return new Match(input.id || `match-${index + 1}`, input.home, input.away, input.events, input.setAside ?? false);
+  });
 }
 
 type Row = Array<EventInformation | null>;
@@ -248,6 +255,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   return {
     id: crypto.randomUUID(), viewKey, requestHash, cached: false, createdAt: new Date().toISOString(),
     payout, totalStake, totalNonBonusStake, profit, profitPercent, lossPercent,
+    matches: request.matches.map((match) => ({ ...match, events: match.events.map((event) => ({ ...event })), outcomeNames: match.outcomeNames ? [...match.outcomeNames] : undefined })),
     profitability: best.arbitrageMultiplier, slips,
   };
 }

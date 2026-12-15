@@ -210,6 +210,39 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
 .saved-drawer .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .saved-drawer .summary-grid > div { padding: 7px; }
 .saved-drawer .slip-events li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.settlement-panel { padding: 16px; }
+.settlement-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+.settlement-heading h3 { margin: 3px 0 0; }
+.settlement-heading p { max-width: 560px; margin: 0; }
+.settlement-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.settlement-list .field { margin: 0; }
+.settlement-counts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.settlement-badge { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 999px; font-size: .68rem; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
+.settlement-badge.won { color: #087c42; background: #e6f7ee; }
+.settlement-badge.lost { color: #a12939; background: #fdecef; }
+.settlement-badge.pending { color: #805c0a; background: #fff6d8; }
+.flow-section { margin-top: 9px; }
+.flow-toggle { border-color: #bdb5eb; }
+.flow-toggle.active { color: white; background: var(--accent); }
+.flow-panel { margin-top: 10px; padding: 13px; border: 1px solid #dcd7f3; border-radius: 12px; background: #fbfaff; }
+.flow-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.flow-panel > header > div { display: grid; gap: 2px; }
+.flow-panel > header small { color: var(--muted); }
+.flow-close { min-width: 32px; min-height: 32px; padding: 0; }
+.flow-inputs { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 10px; }
+.flow-inputs .field { margin: 0; }
+.flow-remaining { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 9px; background: #efedfb; }
+.flow-remaining > span, .flow-remaining small { color: var(--muted); font-size: .78rem; }
+.flow-remaining > strong { font-variant-numeric: tabular-nums; font-size: 1.08rem; }
+.flow-remaining small { grid-column: 1 / -1; }
+.flow-remaining.over-target { background: #fdecef; color: #a12939; }
+.flow-bonus-note { margin: 8px 0 0; }
+.flow-record { margin-top: 10px; min-height: 36px; }
+.flow-entries { display: grid; gap: 5px; list-style: none; padding: 0; margin: 10px 0 0; }
+.flow-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: .76rem; }
+.flow-entries li > span { flex: 1; }
+.flow-entries li > strong { font-variant-numeric: tabular-nums; }
+.flow-entries li > button { min-height: 28px; padding: 2px 7px; }
 @media (max-width: 600px) {
   #app { padding: 12px 11px 32px; }
   .card { padding: 13px; border-radius: 14px; }
@@ -238,6 +271,9 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
   .sports-list { grid-template-columns: 1fr; }
   .saved-drawer-handle.active { right: 94vw; }
   .date-filter { grid-template-columns: 1fr 1fr; }
+  .settlement-heading { display: grid; gap: 5px; }
+  .settlement-list { grid-template-columns: 1fr; }
+  .flow-inputs { grid-template-columns: 1fr; gap: 7px; }
   .outcome-item { grid-template-columns: 22px minmax(105px, 1fr) 24px; gap: 4px; }
   .day-group > summary, .saved-set > summary { align-items: flex-start; }
   .remove-match { font-size: .8rem; }

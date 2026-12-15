@@ -12,6 +12,8 @@ export interface MatchInput {
   outcomeNames?: string[];
   multiplierText?: string;
   sport?: string;
+  homeSport?: string;
+  awaySport?: string;
   startTime?: string;
   setAside?: boolean;
 }
@@ -41,6 +43,10 @@ export interface SlipResult {
   /** (total stake including bonus - payout) / total stake, expressed as percent. Can be negative on a net gain. */
   lossPercent: number;
   locked?: boolean;
+  /** Full configured match outcomes used later to settle every generated slip. */
+  matches?: MatchInput[];
+  /** The outcome selected as having occurred for each match name. */
+  settledEvents?: Record<string, string>;
   slips: {
     index: number;
     multiplier: number;
@@ -50,6 +56,10 @@ export interface SlipResult {
     accumulatorBonus?: number;
     baseStake?: number;
     basePayout?: number;
+    /** Last multiplier selected while tracking this slip's payout flow. */
+    flowMultiplier?: number;
+    /** Each entry is the amount physically staked at that multiplier. */
+    flowEntries?: { multiplier: number; amount: number }[];
     events: { match: string; event: string; multiplier: number; bonusMatch?: boolean }[];
   }[];
 }

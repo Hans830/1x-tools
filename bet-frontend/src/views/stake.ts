@@ -1,5 +1,11 @@
 import { type Decimal, formatCents, parseDecimal, stakeCents, toCents } from '../calc';
 import { el, field } from '../ui';
+import { evaluateMathExpression, formatExpressionValue } from '../math';
+
+function parseAmountFormula(source: string): Decimal | null {
+  const value = evaluateMathExpression(source);
+  return value === null ? null : parseDecimal(formatExpressionValue(value));
+}
 
 interface Row {
   readonly node: HTMLElement;
@@ -14,7 +20,7 @@ function describeRemaining(cents: bigint): string {
 function createRow(getPayout: () => Decimal | null, remove: () => void): Row {
   const placed: bigint[] = [];
   const multiplier = el('input', { type: 'text', inputMode: 'decimal', placeholder: 'e.g. 1.85' });
-  const amount = el('input', { type: 'text', inputMode: 'decimal', placeholder: 'amount bet' });
+  const amount = el('input', { type: 'text', inputMode: 'decimal', placeholder: 'e.g. (10+5)/2' });
   const stake = el('strong', { className: 'big' });
   const remaining = el('span', { className: 'muted' });
   const chips = el('div', { className: 'chips' });
@@ -33,8 +39,8 @@ function createRow(getPayout: () => Decimal | null, remove: () => void): Row {
   };
 
   const addAmount = (): void => {
-    const parsed = parseDecimal(amount.value);
-    if (parsed === null || parsed.digits === 0n) return;
+    const parsed = parseAmountFormula(amount.value);
+    if (parsed === null || parsed.digits <= 0n) return;
     placed.push(toCents(parsed));
     amount.value = '';
     update();
@@ -52,10 +58,10 @@ function createRow(getPayout: () => Decimal | null, remove: () => void): Row {
 }
 
 export function mountStake(root: HTMLElement): void {
-  const payout = el('input', { type: 'text', inputMode: 'decimal', placeholder: 'e.g. 500' });
+  const payout = el('input', { type: 'text', inputMode: 'decimal', placeholder: 'e.g. 500 or (250+250)' });
   const rowsBox = el('div', { className: 'rows' });
   const rows: Row[] = [];
-  const getPayout = (): Decimal | null => parseDecimal(payout.value);
+  const getPayout = (): Decimal | null => parseAmountFormula(payout.value);
   const updateAll = (): void => rows.forEach((r) => r.update());
 
   const addRow = (): void => {
@@ -70,7 +76,7 @@ export function mountStake(root: HTMLElement): void {
   addRow();
 
   root.append(
-    el('p', { className: 'muted', textContent: 'Stake = payout ÷ multiplier, rounded up to the cent. Add the bets you place to see what is left.' }),
+    el('p', { className: 'muted', textContent: 'Amount fields accept +, -, *, /, and parentheses. Stake = payout ÷ multiplier, rounded up to the cent. Add the bets you place to see what is left.' }),
     field('Desired payout', payout), rowsBox,
     el('button', { textContent: '+ Add multiplier', onclick: addRow }));
 }

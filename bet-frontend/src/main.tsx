@@ -4,7 +4,7 @@ import './style.css';
 import { mountProfit } from './views/profit';
 import { DEFAULT_SPORTS, ResultView, SlipsView, type SportInfo } from './views/SlipsView';
 import type { SlipResult } from './api';
-import { fetchSharedSet } from './sync';
+import { fetchSharedSet, syncNow } from './sync';
 import { allRecords, putRecord, setStorageScope } from './localStore';
 import { cacheDelete } from './cache';
 import { mountStake } from './views/stake';
@@ -243,12 +243,31 @@ function App(): React.JSX.Element {
   const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };
   const openSaved = (result: SlipResult): void => { history.pushState(null, '', `/saved/${encodeURIComponent(result.id)}`); setSavedResult(result); setSavedError(''); setSavedViewId(result.id); };
   const returnToSlips = (): void => { history.pushState(null, '', '/#slips'); setSelected('slips'); setSavedViewId(null); };
+  const saveOpenedResultChange = async (changed: SlipResult): Promise<void> => {
+    const previous = savedResult;
+    setSavedResult(changed);
+    const records = await allRecords();
+    const local = records.find((record) => record.id === `slip-${changed.id}` && record.kind === 'slip-set');
+    if (local) {
+      await putRecord({ ...local, updatedAt: new Date().toISOString(), syncedAt: undefined,
+        payload: { ...(local.payload as { request?: unknown }), result: changed } });
+      if (navigator.onLine) await syncNow();
+      return;
+    }
+    const locking = previous?.locked !== changed.locked;
+    const response = await fetch(locking ? `/api/sets/${encodeURIComponent(changed.id)}/lock` : `/api/sets/${encodeURIComponent(changed.id)}/result`, {
+      method: locking ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(locking ? { locked: changed.locked ?? false } : changed),
+    });
+    if (!response.ok) throw new Error((await response.text()) || 'Could not save this slip set.');
+    setSavedResult(await response.json() as SlipResult);
+  };
 
 
   if (!ready) return <main className="auth-page"><p className="muted">Loading Bet tools…</p></main>;
   if (new URLSearchParams(location.search).has('view')) return <main className="public-view"><h1>Shared bet slips</h1>{publicError ? <p className="bad">{publicError}</p> : publicResult ? <ResultView result={publicResult} readOnly /> : <p>Loading shared slips…</p>}</main>;
   if (!account) return <AuthGate onAccount={(current) => void signedIn(current)} />;
-  if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} readOnly /> : <p className="muted">Loading saved slips…</p>}</main>;
+  if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
 
   const visibleTabs = tabs.filter((tab) => tab.id !== 'admin' || account.admin);
   return <>

@@ -3,6 +3,7 @@ import { cacheSlipSet, findCachedSlipSet, slipRequestHash, type MatchInput, type
 import { allRecords, clearSynced, deleteRecord, putRecord, type LocalRecord } from '../localStore';
 import { fetchSharedSet, startPeriodicSync, subscribeSync, syncNow, updateStatus, type SyncStatus } from '../sync';
 import { generateSlipSet, validateMatchInputs } from '../domain';
+import { evaluateAmountList, evaluateMathExpression } from '../math';
 
 const DEFAULT_OUTCOMES = ['Home win', 'Draw', 'Away win'];
 export type SportInfo = { name: string; events: string[] };
@@ -49,33 +50,147 @@ function formatOutcome(name: string): string {
 
 function money(value: number): string { return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function formatMultiplier(value: number): string { return value.toFixed(3).replace(/\.?0+$/, ''); }
+function cents(value: number): number { return Math.round((value + Number.EPSILON) * 100) / 100; }
+function amountToReach(payout: number, multiplier: number, bonus: number): string {
+  const raw = payout / (multiplier * bonus);
+  return Math.max(0, Math.ceil((raw - 1e-10) * 100) / 100).toFixed(2);
+}
+function slipStatus(slip: SlipResult['slips'][number], settled: Record<string, string> | undefined): 'WON' | 'LOST' | 'PENDING' {
+  const events = slip.events;
+  if (events.some((event) => settled?.[event.match] && settled[event.match] !== event.event)) return 'LOST';
+  if (events.length > 0 && events.every((event) => Boolean(settled?.[event.match]) && settled?.[event.match] === event.event)) return 'WON';
+  return 'PENDING';
+}
 
-function TeamPicker({ label, value, teams, sports, onChange, onChooseTeam, onCreateTeam }: {
-  label: string; value: string; teams: TeamInfo[]; sports: SportInfo[]; onChange: (value: string) => void;
+function SlipFlowPanel({ result, slip, editable, onChange }: {
+  result: SlipResult; slip: SlipResult['slips'][number]; editable: boolean; onChange?: (result: SlipResult) => void;
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : 1;
+  const defaultMultiplier = Math.max(1.001, slip.multiplier / bonus);
+  const [multiplier, setMultiplier] = useState(String(slip.flowMultiplier ?? defaultMultiplier));
+  const [amount, setAmount] = useState('');
+  const entries = slip.flowEntries ?? [];
+  const remainingPayout = cents(slip.payout - entries.reduce((sum, item) => sum + cents(item.amount * item.multiplier * bonus), 0));
+  const activeDefault = slip.flowMultiplier ?? entries.at(-1)?.multiplier ?? defaultMultiplier;
+  const multiplierValue = Number(multiplier);
+  const multiplierValid = Number.isFinite(multiplierValue) && multiplierValue > 1;
+  const stakeValue = evaluateMathExpression(amount);
+  const stakeValid = stakeValue !== null && stakeValue > 0;
+  const requiredStake = multiplierValid ? remainingPayout / (multiplierValue * bonus) : 0;
+  const openFlow = (): void => {
+    const next = !open;
+    if (next) {
+      setMultiplier(String(activeDefault));
+      setAmount(amountToReach(remainingPayout, activeDefault, bonus));
+    }
+    setOpen(next);
+  };
+  const recordStake = (): void => {
+    if (!multiplierValid || stakeValue === null || stakeValue <= 0) return;
+    const nextEntries = [...entries, { multiplier: multiplierValue, amount: cents(stakeValue) }];
+    const nextSlip = { ...slip, flowMultiplier: multiplierValue, flowEntries: nextEntries };
+    onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? nextSlip : item) });
+    const nextRemaining = cents(remainingPayout - cents(stakeValue * multiplierValue * bonus));
+    setAmount(amountToReach(nextRemaining, multiplierValue, bonus));
+  };
+  const removeEntry = (index: number): void => {
+    const nextEntries = entries.filter((_, entryIndex) => entryIndex !== index);
+    const nextMultiplier = nextEntries.at(-1)?.multiplier ?? defaultMultiplier;
+    setMultiplier(String(nextMultiplier));
+    setAmount(amountToReach(cents(slip.payout - nextEntries.reduce((sum, item) => sum + cents(item.amount * item.multiplier * bonus), 0)), nextMultiplier, bonus));
+    onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? { ...item, flowMultiplier: nextMultiplier, flowEntries: nextEntries } : item) });
+  };
+  return <div className="flow-section">
+    <button type="button" className={`calculator-open flow-toggle ${open ? 'active' : ''}`} onClick={openFlow} title="Track partial stakes and multiplier changes until this slip reaches its payout">{open ? 'Close flow' : 'Flow'}</button>
+    {open && <section className="flow-panel" aria-label={`Payout flow for slip ${slip.index + 1}`}>
+      <header><div><strong>Stake flow</strong><small>Target payout: {money(slip.payout)}{bonus > 1 ? ` · accumulator ×${bonus.toFixed(2)}` : ''}</small></div>
+        <button type="button" className="flow-close" onClick={() => setOpen(false)} aria-label="Close flow">×</button></header>
+      <div className="flow-inputs">
+        <label className="field"><span>Current multiplier (excluding bonus)</span><input type="number" min="1.001" step="0.001" value={multiplier} disabled={!editable} onChange={(event) => {
+          const value = event.target.value; setMultiplier(value);
+          const next = Number(value); if (Number.isFinite(next) && next > 1) {
+            setAmount(amountToReach(remainingPayout, next, bonus));
+            onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? { ...item, flowMultiplier: next } : item) });
+          }
+        }} /></label>
+        <label className="field"><span>Amount to stake now</span><input type="text" inputMode="decimal" value={amount} placeholder="e.g. (20+5)/2" disabled={!editable || remainingPayout <= 0} onChange={(event) => setAmount(event.target.value)} /></label>
+      </div>
+      <div className={`flow-remaining ${remainingPayout < 0 ? 'over-target' : ''}`}><span>Payout remaining</span><strong>{money(remainingPayout)}</strong><small>Stake needed at this multiplier: {money(requiredStake)}</small></div>
+      {bonus > 1 && <p className="muted compact flow-bonus-note">Each amount entered is multiplied by the {bonus.toFixed(2)} accumulator bonus before calculating its payout contribution.</p>}
+      <button type="button" className="primary flow-record" onClick={recordStake} disabled={!editable || !multiplierValid || !stakeValid || remainingPayout <= 0}>Record stake</button>
+      {entries.length > 0 && <ol className="flow-entries">{entries.map((entry, index) => <li key={`${index}-${entry.multiplier}-${entry.amount}`}><span>{money(entry.amount)} at {formatMultiplier(entry.multiplier)}×{bonus > 1 ? ` · effective ${money(entry.amount * bonus)}` : ''}</span><strong>{money(cents(entry.amount * entry.multiplier * bonus))} payout</strong>{editable && <button type="button" title="Remove this recorded stake" onClick={() => removeEntry(index)}>Undo</button>}</li>)}</ol>}
+    </section>}
+  </div>;
+}
+
+function TeamPicker({ label, value, teams, sports, otherSport, onChange, onChooseTeam, onCreateTeam }: {
+  label: string; value: string; teams: TeamInfo[]; sports: SportInfo[]; otherSport?: string; onChange: (value: string) => void;
   onChooseTeam: (team: TeamInfo) => void; onCreateTeam: (team: TeamInfo) => void;
 }): JSX.Element {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
   const [pendingName, setPendingName] = useState('');
-  const [newSport, setNewSport] = useState('Basketball');
+  const sportPreferenceKey = `bet:last-team-sport:${localStorage.getItem('bet:active-account') ?? 'anonymous'}`;
+  const [newSport, setNewSport] = useState(otherSport ?? localStorage.getItem(sportPreferenceKey) ?? 'Basketball');
   useEffect(() => setQuery(value), [value]);
-  useEffect(() => { if (!sports.some((sport) => sport.name === newSport) && sports[0]) setNewSport(sports[0].name); }, [sports, newSport]);
-  const matches = useMemo(() => teams.filter((team) => team.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0, 7), [query, teams]);
+  useEffect(() => {
+    if (otherSport) { setNewSport(otherSport); return; }
+    if (!sports.some((sport) => sport.name === newSport) && sports[0]) setNewSport(sports[0].name);
+  }, [sports, newSport, otherSport, sportPreferenceKey]);
+  const matches = useMemo(() => {
+    const token = query.trim().toLocaleLowerCase();
+    const distanceOne = (left: string, right: string): boolean => {
+      if (Math.abs(left.length - right.length) > 1) return false;
+      let i = 0; let j = 0; let edits = 0;
+      while (i < left.length && j < right.length) {
+        if (left[i] === right[j]) { i += 1; j += 1; continue; }
+        if (++edits > 1) return false;
+        if (left.length > right.length) i += 1;
+        else if (right.length > left.length) j += 1;
+        else { i += 1; j += 1; }
+      }
+      return edits + Number(i < left.length || j < right.length) <= 1;
+    };
+    const fuzzySubstring = (name: string): boolean => {
+      const words = name.split(/\s+/);
+      for (const word of words) {
+        for (let start = 0; start < word.length; start += 1) {
+          for (const length of [token.length - 1, token.length, token.length + 1]) {
+            if (length > 0 && start + length <= word.length && distanceOne(word.slice(start, start + length), token)) return true;
+          }
+        }
+      }
+      return false;
+    };
+    return teams.filter((team) => !otherSport || team.sport.toLocaleLowerCase() === otherSport.toLocaleLowerCase())
+      .map((team) => {
+        const name = team.name.toLocaleLowerCase();
+        const exactPrefix = name.startsWith(token);
+        const exactSubset = name.includes(token);
+        const fuzzy = token.length >= 4 ? fuzzySubstring(name) : distanceOne(name.slice(0, token.length + 1), token);
+        return { team, score: !token ? 0 : exactPrefix ? 0 : exactSubset ? 1 : fuzzy ? 2 : 99 };
+      }).filter((entry) => entry.score < 99).sort((a, b) => a.score - b.score || a.team.name.localeCompare(b.team.name))
+      .slice(0, 7).map((entry) => entry.team);
+  }, [query, teams, otherSport]);
   const choose = (team: TeamInfo): void => { setQuery(team.name); onChange(team.name); onChooseTeam(team); setOpen(false); };
-  const enter = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
+  const submitName = (): void => {
     const name = query.trim();
     if (!name) return;
     const existing = teams.find((team) => team.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (existing) { choose(existing); return; }
+    if (existing && (!otherSport || existing.sport.toLocaleLowerCase() === otherSport.toLocaleLowerCase())) { choose(existing); return; }
     setPendingName(name);
+  };
+  const enter = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== 'Enter' && event.key !== 'Tab') return;
+    if (event.key === 'Enter') event.preventDefault();
+    submitName();
   };
   return <div className="field team-picker">
     <span className="team-picker-label">{label}</span>
     <input type="text" value={query} autoComplete="off" role="combobox" aria-expanded={open && matches.length > 0}
       aria-autocomplete="list" placeholder="Search or enter a team" onFocus={() => setOpen(true)}
-      onBlur={() => window.setTimeout(() => setOpen(false), 120)} onKeyDown={enter}
+      onBlur={() => window.setTimeout(() => { setOpen(false); submitName(); }, 120)} onKeyDown={enter}
       onChange={(event) => { setQuery(event.target.value); onChange(event.target.value); setOpen(true); }} />
     {open && matches.length > 0 && <div className="team-options" role="listbox">
       {matches.map((team) => <button type="button" role="option" key={team.name} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(team)}>{team.name}<small>{team.sport}</small></button>)}
@@ -83,12 +198,14 @@ function TeamPicker({ label, value, teams, sports, onChange, onChooseTeam, onCre
     {pendingName && <div className="team-dialog-backdrop" role="presentation">
       <section className="team-dialog" role="dialog" aria-modal="true" aria-labelledby="team-dialog-title">
         <h3 id="team-dialog-title">Save new team?</h3><p className="muted">Add <strong>{pendingName}</strong> to this device’s team list.</p>
-        <label className="field"><span>Sport</span><select value={newSport} onChange={(event) => setNewSport(event.target.value)}>
-          {sports.map((sport) => <option key={sport.name}>{sport.name}</option>)}
+        <label className="field"><span>Sport</span><select value={newSport} disabled={Boolean(otherSport)} onChange={(event) => { setNewSport(event.target.value); localStorage.setItem(sportPreferenceKey, event.target.value); }}>
+          {(otherSport ? sports.filter((sport) => sport.name.toLocaleLowerCase() === otherSport.toLocaleLowerCase()) : sports).map((sport) => <option key={sport.name}>{sport.name}</option>)}
+          {otherSport && !sports.some((sport) => sport.name.toLocaleLowerCase() === otherSport.toLocaleLowerCase()) && <option>{otherSport}</option>}
         </select></label>
         <div className="team-dialog-actions"><button type="button" onClick={() => setPendingName('')}>Cancel</button>
           <button type="button" className="primary" onClick={() => {
             const team = { name: pendingName, sport: newSport };
+            localStorage.setItem(sportPreferenceKey, newSport);
             onCreateTeam(team); choose(team); setPendingName('');
           }}>Save team</button></div>
       </section>
@@ -115,10 +232,25 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
     setCalculatorInput(localStorage.getItem(calculatorKey(slip)) ?? '');
     setCalculatorMinimized(false);
   };
-  const amounts = calculatorInput.trim() ? calculatorInput.trim().split(/\s+/).map(Number) : [];
-  const amountsValid = amounts.every((value) => Number.isFinite(value) && value >= 0);
-  const enteredTotal = amountsValid ? amounts.reduce((sum, value) => sum + value, 0) : 0;
+  const amounts = evaluateAmountList(calculatorInput);
+  const amountsValid = amounts !== null && amounts.every((value) => value >= 0);
+  const enteredTotal = amountsValid && amounts ? amounts.reduce((sum, value) => sum + value, 0) : 0;
   const remaining = calculatorSlip ? calculatorSlip.stake - enteredTotal : 0;
+  const editable = !readOnly && !result.locked && Boolean(onChange);
+  const settlementMatches = result.matches?.length
+    ? result.matches.map((match) => ({
+      name: `${match.home} vs ${match.away}`,
+      outcomes: match.outcomeNames?.length ? match.outcomeNames : match.events.map((event) => event.name),
+    }))
+    : [...new Set(result.slips.flatMap((slip) => slip.events.map((event) => event.match)))].map((name) => ({
+      name, outcomes: [...new Set(result.slips.flatMap((slip) => slip.events.filter((event) => event.match === name).map((event) => event.event)))],
+    }));
+  const outcomeChanged = (match: string, event: string): void => {
+    const settledEvents = { ...(result.settledEvents ?? {}) };
+    if (event) settledEvents[match] = event;
+    else delete settledEvents[match];
+    onChange?.({ ...result, settledEvents });
+  };
   return <section className="slip-set" aria-label="Generated slip set">
     <div className="card slip-summary">
       <div className="summary-heading"><div><span className="eyebrow">Slip set summary</span><h2>{result.slips.length} slips</h2></div>
@@ -139,6 +271,15 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
         <button type="button" onClick={() => void copy(shareUrl)}>Copy view URL</button>
         {onChange && <button type="button" onClick={() => onChange({ ...result, locked: !result.locked })}>{result.locked ? 'Unlock set' : 'Lock read-only'}</button>}</div>}
     </div>
+    {settlementMatches.length > 0 && <section className="card settlement-panel" aria-label="Record match outcomes">
+      <div className="settlement-heading"><div><span className="eyebrow">Set results</span><h3>Which events occurred?</h3></div>
+        <p className="muted compact">Choose one result per match. Slips with a mismatch lose; a slip wins when every event on it matches.</p></div>
+      <div className="settlement-list">{settlementMatches.map(({ name, outcomes }) => <label className="field" key={name}><span>{name}</span>
+        <select value={result.settledEvents?.[name] ?? ''} disabled={!editable} onChange={(event) => outcomeChanged(name, event.target.value)}>
+          <option value="">Not decided</option>{outcomes.map((outcome) => <option key={outcome} value={outcome}>{formatOutcome(outcome)}</option>)}
+        </select></label>)}</div>
+      <div className="settlement-counts">{(['WON', 'LOST', 'PENDING'] as const).map((status) => <span className={`settlement-badge ${status.toLowerCase()}`} key={status}>{status}: {result.slips.filter((slip) => slipStatus(slip, result.settledEvents) === status).length}</span>)}</div>
+    </section>}
     <div className="slip-list">{orderedSlips.map(({ slip, position, events }) => {
       const previous = orderedSlips[position - 1];
       const previousEvents = new Set(previous?.events.map((event) => `${event.match}\u001f${event.event}`) ?? []);
@@ -147,6 +288,7 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
         onChange={(event) => onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? { ...item, placed: event.target.checked } : item) })} /><span>Bet placed</span></label>
         <div className="slip-multiplier-block"><span className="eyebrow">Slip {position + 1}</span><strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
           {slip.accumulatorBonus && slip.accumulatorBonus > 1 && <small className="multiplier-breakdown">{formatMultiplier(slip.multiplier / slip.accumulatorBonus)} × {slip.accumulatorBonus.toFixed(2)}</small>}</div>
+        <span className={`settlement-badge ${slipStatus(slip, result.settledEvents).toLowerCase()}`}>{slipStatus(slip, result.settledEvents)}</span>
         <button type="button" className="calculator-open" onClick={() => openCalculator(slip)}>Calculate stake</button>
         <div className="slip-financials"><span>Stake <strong>{money(slip.stake)}</strong>
           {slip.accumulatorBonus && slip.accumulatorBonus > 1 && <small>{(slip.baseStake ?? slip.stake).toFixed(4)} × {slip.accumulatorBonus.toFixed(2)}</small>}</span>
@@ -155,12 +297,13 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
         <span className={`event-match ${previous && !previousEvents.has(`${event.match}\u001f${event.event}`) ? 'event-changed' : ''}`}>{event.match}{event.bonusMatch && <small className="bonus-match-tag">Bonus match</small>}</span><span className={`event-outcome ${previous && !previousEvents.has(`${event.match}\u001f${event.event}`) ? 'event-changed' : ''}`}>{formatOutcome(event.event)}</span>
         <strong className="event-price">{formatMultiplier(event.multiplier)}×</strong>
       </li>)}</ol>
+      <SlipFlowPanel result={result} slip={slip} editable={editable} onChange={onChange} />
     </article>; })}</div>
     {calculatorSlip && <aside className={`stake-calculator ${calculatorMinimized ? 'minimized' : ''}`} aria-label="Remaining stake calculator">
       {calculatorMinimized ? <button type="button" className="calculator-restore" onClick={() => setCalculatorMinimized(false)}>Stake calculator · Slip {calculatorSlip.index + 1}</button> : <>
         <header><div><span className="eyebrow">Stake calculator</span><strong>Slip {calculatorSlip.index + 1} · target {money(calculatorSlip.stake)}</strong></div>
           <div className="calculator-controls"><button type="button" onClick={() => setCalculatorMinimized(true)} aria-label="Minimize calculator">−</button><button type="button" onClick={() => setCalculatorSlip(null)} aria-label="Close calculator">×</button></div></header>
-        <label className="field"><span>Amounts already bet (separate with spaces)</span><input inputMode="decimal" value={calculatorInput} placeholder="e.g. 10 5.50 2" onChange={(event) => {
+        <label className="field"><span>Amounts already bet (use formulas; separate amounts with spaces or semicolons)</span><input inputMode="decimal" value={calculatorInput} placeholder="e.g. (10+5.50) 2*3" onChange={(event) => {
           const value = event.target.value; setCalculatorInput(value); localStorage.setItem(calculatorKey(calculatorSlip), value);
         }} /></label>
         <div className="calculator-output"><span>{!amountsValid ? 'Check the entered amounts' : remaining >= 0 ? 'Left to bet' : 'Over target by'}</span>
@@ -178,13 +321,19 @@ function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }:
   const setNames = (nextNames: string[]): void => onChange({ ...match, outcomeNames: nextNames, multiplierText, events: parseMultipliers(multiplierText, nextNames) });
   const setMultiplierText = (text: string): void => onChange({ ...match, outcomeNames: names, multiplierText: text, events: parseMultipliers(text, names) });
   const chooseTeam = (side: 'home' | 'away', team: TeamInfo): void => {
-    const hasMultiplier = multiplierText.split(',').some((value) => value.trim().length > 0);
-    const next = { ...match, [side]: team.name, sport: team.sport };
-    if (!hasMultiplier) {
+    const otherSide = side === 'home' ? 'away' : 'home';
+    const otherTeamName = match[otherSide].trim();
+    const otherTeamSport = (side === 'home' ? match.awaySport : match.homeSport) ?? (otherTeamName ? match.sport : undefined);
+    if (otherTeamSport && otherTeamSport.toLocaleLowerCase() !== team.sport.toLocaleLowerCase()) return;
+    const next = { ...match, [side]: team.name, [`${side}Sport`]: team.sport, sport: team.sport };
+    const previousSport = match.sport ?? (side === 'home' ? match.homeSport : match.awaySport);
+    if (!previousSport || previousSport.toLocaleLowerCase() !== team.sport.toLocaleLowerCase()) {
       const defaults = sports.find((sport) => sport.name === team.sport)?.events ?? DEFAULT_OUTCOMES;
+      const currentOdds = new Map(parseMultipliers(multiplierText, names)
+        .filter((event) => Number.isFinite(event.multiplier)).map((event) => [event.name, String(event.multiplier)]));
       next.outcomeNames = [...defaults];
-      next.multiplierText = Array(Math.max(0, defaults.length - 1)).fill('').join(',');
-      next.events = [];
+      next.multiplierText = defaults.map((name) => currentOdds.get(name) ?? '').join(',');
+      next.events = parseMultipliers(next.multiplierText, defaults);
     }
     onChange(next);
   };
@@ -199,9 +348,9 @@ function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }:
       <span className="match-toggle">Edit</span></summary>
     {names.length > 0 && <div className="match-odds-tags">{names.map((name) => { const event = match.events.find((item) => item.name === name); return <span key={name}>{name} · {event && event.multiplier > 1 ? formatMultiplier(event.multiplier) : '—'}</span>; })}</div>}
     <div className="match-input-line">
-      <TeamPicker label="Home team" value={match.home} teams={teams} sports={sports} onChange={(home) => onChange({ ...match, home })}
+      <TeamPicker label="Home team" value={match.home} teams={teams} sports={sports} otherSport={match.away.trim() ? (match.awaySport ?? match.sport) : undefined} onChange={(home) => onChange({ ...match, home })}
         onChooseTeam={(team) => chooseTeam('home', team)} onCreateTeam={onCreateTeam} />
-      <TeamPicker label="Away team" value={match.away} teams={teams} sports={sports} onChange={(away) => onChange({ ...match, away })}
+      <TeamPicker label="Away team" value={match.away} teams={teams} sports={sports} otherSport={match.home.trim() ? (match.homeSport ?? match.sport) : undefined} onChange={(away) => onChange({ ...match, away })}
         onChooseTeam={(team) => chooseTeam('away', team)} onCreateTeam={onCreateTeam} />
       <label className="field multiplier-field"><span>Multipliers by outcome position</span>
         <div className="odds-input-row"><textarea rows={1} value={multiplierText} onChange={(event) => setMultiplierText(event.target.value)} placeholder="2.10 3.20,3.40" />
@@ -351,8 +500,10 @@ export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) =
   const create = async (): Promise<void> => {
     try {
       validateMatchInputs(matches);
+      const parsedAmount = evaluateMathExpression(amount);
+      if (parsedAmount === null || parsedAmount <= 0) throw new Error('Enter a valid positive amount formula.');
       const request: SlipRequest = {
-        summarize, method, amount: Number(amount), minimumMultiplier: Number(minimum),
+        summarize, method, amount: parsedAmount, minimumMultiplier: Number(minimum),
         numberOfEventPerSlip: Number(eventsPerSlip), matches,
       };
       const timestamp = new Date().toISOString();
@@ -403,7 +554,7 @@ export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) =
       <h2>Build your bet slips</h2><p>Match drafts stay on this device so you can keep editing them. Saved slip sets sync in compressed batches every minute.</p>
     </section>
     <div className="section-heading match-area-heading"><button type="button" className="section-toggle" aria-expanded={matchesOpen} onClick={() => setMatchesOpen((open) => !open)}><span>{matchesOpen ? '▾' : '▸'} Matches</span></button><span className="count-badge">{matches.length}</span></div>
-    {matchesOpen && <><p className="muted compact match-help">Add outcomes in order. Spaces assign consecutive odds; commas create skips. Teams from different sports can be paired.</p>{matches.map((match, index) => <MatchEditor key={match.id} match={match} teams={teams} sports={sports}
+    {matchesOpen && <><p className="muted compact match-help">Add outcomes in order. Spaces assign consecutive odds; commas create skips. Each match must pair teams from the same sport.</p>{matches.map((match, index) => <MatchEditor key={match.id} match={match} teams={teams} sports={sports}
       onCreateTeam={saveTeam} onChange={(value) => changeMatch(index, value)} onRemove={() => setMatches((current) => current.filter((_, i) => i !== index))} />)}
     <button type="button" className="secondary-action add-match" onClick={() => setMatches((current) => [...current, {
       id: crypto.randomUUID(), home: '', away: '', events: [], outcomeNames: [...DEFAULT_OUTCOMES], multiplierText: ',,',
@@ -414,7 +565,7 @@ export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) =
         <label className="field"><span>Stake mode</span><select value={method} onChange={(event) => setMethod(event.target.value as Method)}>
           {(['Bonus', 'Total', 'payout'] as const).map((value) => <option key={value}>{value}</option>)}
         </select></label>
-        <label className="field"><span>Amount</span><input type="number" min="0.01" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+        <label className="field"><span>Amount</span><input type="text" inputMode="decimal" value={amount} placeholder="e.g. 100*(1+0.03)" onChange={(event) => setAmount(event.target.value)} /></label>
         <label className="field"><span>Matches per slip</span><input type="number" min="1" max="255" step="1" value={eventsPerSlip} onChange={(event) => setEventsPerSlip(event.target.value)} /></label>
         <label className="field"><span>Minimum multiplier</span><input type="number" min="1.001" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></label>
       </div>
