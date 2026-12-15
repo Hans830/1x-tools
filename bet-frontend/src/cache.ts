@@ -1,6 +1,6 @@
-/** Small typed cache on top of localStorage. Failures (private mode, quota) are ignored. */
+/** Small bounded browser cache; durable records and the offline outbox live in IndexedDB. */
 const PREFIX = 'bet:cache:';
-const MAX_ENTRIES = 200;
+const MAX_ENTRIES = Number(import.meta.env.VITE_CACHE_ENTRIES ?? 200);
 
 interface Entry {
   readonly t: number;

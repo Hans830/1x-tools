@@ -1,0 +1,30 @@
+package com.hans.bet.storage;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
+
+@Entity
+@Table(name = "bet_users", uniqueConstraints = @UniqueConstraint(name = "uq_bet_user_email", columnNames = "email"))
+public class UserAccountEntity {
+    @Id @Column(length = 36) private String id;
+    @Column(nullable = false, length = 254) private String email;
+    @Column(name = "password_hash", nullable = false, length = 100) private String passwordHash;
+    @Column(nullable = false, length = 16) private String role;
+    @Column(name = "created_at", nullable = false) private Instant createdAt;
+
+    protected UserAccountEntity() {}
+    public UserAccountEntity(String id, String email, String passwordHash, String role, Instant createdAt) {
+        this.id = id; this.email = email; this.passwordHash = passwordHash; this.role = role; this.createdAt = createdAt;
+    }
+    public String getId() { return id; }
+    public String getEmail() { return email; }
+    public String getPasswordHash() { return passwordHash; }
+    public String getRole() { return role; }
+    public Instant getCreatedAt() { return createdAt; }
+    public void replacePassword(String value) { passwordHash = value; }
+    public void setRole(String value) { role = value; }
+}

@@ -1,103 +1,93 @@
-import { cacheDelete, cacheGet, cacheSet, sha256Hex } from './cache';
-
-const BASE = '/api';
+import { cacheGet, cacheSet, sha256Hex } from './cache';
 
 export type Method = 'Bonus' | 'Total' | 'payout';
+/** Outcome labels are user-defined; the first three defaults are home win, draw, and away win. */
+export type EventName = string;
+
+export interface MatchInput {
+  id: string;
+  home: string;
+  away: string;
+  events: { name: EventName; multiplier: number }[];
+  outcomeNames?: string[];
+  multiplierText?: string;
+  sport?: string;
+  startTime?: string;
+  setAside?: boolean;
+}
 
 export interface SlipRequest {
-  readonly summarize: boolean;
-  readonly method: Method;
-  readonly amount: number;
-  readonly minimumMultiplier: number;
-  readonly numberOfEventPerSlip: number;
+  summarize: boolean;
+  method: Method;
+  amount: number;
+  minimumMultiplier: number;
+  numberOfEventPerSlip: number;
+  matches: MatchInput[];
 }
 
 export interface SlipResult {
-  readonly text: string;
-  readonly fromCache: boolean;
+  id: string;
+  viewKey: string;
+  requestHash: string;
+  cached: boolean;
+  createdAt: string;
+  payout: number;
+  totalStake: number;
+  totalNonBonusStake: number;
+  profit: number;
+  profitability: number;
+  /** Profit divided by stake before accumulator bonus, expressed as percent. */
+  profitPercent: number;
+  /** (total stake including bonus - payout) / total stake, expressed as percent. Can be negative on a net gain. */
+  lossPercent: number;
+  locked?: boolean;
+  slips: {
+    index: number;
+    multiplier: number;
+    stake: number;
+    payout: number;
+    placed?: boolean;
+    accumulatorBonus?: number;
+    baseStake?: number;
+    basePayout?: number;
+    events: { match: string; event: string; multiplier: number; bonusMatch?: boolean }[];
+  }[];
 }
 
-export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const object = value as Record<string, unknown>;
+    return `{${Object.keys(object).filter((key) => object[key] !== undefined).sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(object[key])}`).join(',')}}`;
   }
+  return JSON.stringify(value) ?? 'null';
 }
 
-async function request(method: string, path: string, body?: string, contentType?: string): Promise<string> {
-  const headers: Record<string, string> = contentType ? { 'Content-Type': contentType } : {};
-  const init: RequestInit = body === undefined ? { method, headers } : { method, headers, body };
-  let response: Response;
+export async function slipRequestHash(request: SlipRequest): Promise<string> {
+  return sha256Hex(canonical(request));
+}
+
+export async function findCachedSlipSet(hash: string): Promise<{ result: SlipResult | null; storedOnServer: boolean }> {
+  const cacheKey = `${localStorage.getItem('bet:active-account') ?? 'anonymous'}:slipgen:${hash}`;
+  const local = (): SlipResult | null => {
+    const value = cacheGet(cacheKey);
+    return value === null ? null : { ...(JSON.parse(value) as SlipResult), cached: true };
+  };
   try {
-    response = await fetch(BASE + path, init);
-  } catch {
-    throw new ApiError(0, 'Could not reach the server. Is SlipCreateServer running?');
+    const response = await fetch(`/api/slip-cache/${encodeURIComponent(hash)}`);
+    if (response.status === 404) return { result: local(), storedOnServer: false };
+    if (!response.ok) throw new Error((await response.text()) || `Cache lookup failed (${response.status})`);
+    const result = await response.json() as SlipResult;
+    cacheSet(cacheKey, JSON.stringify(result));
+    return { result: { ...result, cached: true }, storedOnServer: true };
+  } catch (error) {
+    const fallback = local();
+    if (fallback !== null) return { result: fallback, storedOnServer: false };
+    throw error;
   }
-  const text = await response.text();
-  if (!response.ok) throw new ApiError(response.status, text || `HTTP ${response.status}`);
-  return text;
 }
 
-const lines = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-const setPath = (date: string, n: number): string => `/days/${date}/sets/${n}`;
-
-/** Set numbers that exist for the day, ascending. Never cached (cheap and changes often). */
-export async function listSets(date: string): Promise<number[]> {
-  const text = await request('GET', `/days/${date}/sets`);
-  return lines(text).map((l) => Number(l.replace(/^set/i, ''))).filter(Number.isInteger);
-}
-
-export async function getMatches(date: string, n: number, force: boolean): Promise<string> {
-  const key = `matches:${date}:${n}`;
-  if (!force) {
-    const hit = cacheGet(key);
-    if (hit !== null) return hit;
-  }
-  const text = await request('GET', `${setPath(date, n)}/matches`);
-  cacheSet(key, text);
-  return text;
-}
-
-export async function putMatches(date: string, n: number, text: string): Promise<string> {
-  const reply = await request('PUT', `${setPath(date, n)}/matches`, text, 'text/plain; charset=UTF-8');
-  cacheDelete(`matches:${date}:${n}`);
-  return reply;
-}
-
-export async function createSet(date: string, text: string): Promise<string> {
-  return request('POST', `/days/${date}/sets`, text, 'text/plain; charset=UTF-8');
-}
-
-export async function listSlips(date: string, n: number): Promise<string[]> {
-  return lines(await request('GET', `${setPath(date, n)}/slips`));
-}
-
-/** Slip file names contain a hash of their inputs, so their content never changes: cached for good. */
-export async function getSlip(date: string, n: number, name: string): Promise<string> {
-  const key = `slipfile:${date}:${n}:${name}`;
-  const hit = cacheGet(key);
-  if (hit !== null) return hit;
-  const text = await request('GET', `${setPath(date, n)}/slips/${encodeURIComponent(name)}`);
-  cacheSet(key, text);
-  return text;
-}
-
-/** Identical request on identical matches content is answered from the cache without calling the server. */
-export async function createSlips(date: string, n: number, req: SlipRequest): Promise<SlipResult> {
-  const matches = await getMatches(date, n, false);
-  const params = [req.method, req.amount, req.numberOfEventPerSlip, req.minimumMultiplier, req.summarize].join('|');
-  const key = `create:${date}:${n}:${await sha256Hex(matches)}:${params}`;
-  const hit = cacheGet(key);
-  if (hit !== null) return { text: hit, fromCache: true };
-
-  const form = new URLSearchParams({
-    summarize: String(req.summarize),
-    method: req.method,
-    amount: String(req.amount),
-    minimumMultiplier: String(req.minimumMultiplier),
-    numberOfEventPerSlip: String(req.numberOfEventPerSlip),
-  });
-  const text = await request('POST', `${setPath(date, n)}/slips`, form.toString(),
-    'application/x-www-form-urlencoded; charset=UTF-8');
-  cacheSet(key, text);
-  return { text, fromCache: false };
+export function cacheSlipSet(hash: string, result: SlipResult): void {
+  cacheSet(`${localStorage.getItem('bet:active-account') ?? 'anonymous'}:slipgen:${hash}`, JSON.stringify(result));
 }
