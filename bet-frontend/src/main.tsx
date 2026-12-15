@@ -10,15 +10,15 @@ import { cacheDelete } from './cache';
 import { mountStake } from './views/stake';
 
 type Account = { id: string; username: string; role: string; admin: boolean; mustChangePassword?: boolean };
-type TabId = 'tools' | 'slips' | 'sports' | 'admin';
+type TabId = 'slips' | 'tools' | 'sports' | 'admin' | 'settings';
 const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] = [
-  { id: 'tools', title: 'Tools' },
   { id: 'slips', title: 'Slips' },
+  { id: 'tools', title: 'Tools' },
   { id: 'sports', title: 'Sports' },
   { id: 'admin', title: 'Admin' },
 ];
 
-function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): React.JSX.Element {
+function AuthGate({ onAccount, notice }: { onAccount: (account: Account) => void; notice?: string }): React.JSX.Element {
   const [mode, setMode] = useState<'signin' | 'user-signup' | 'admin-setup'>('signin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -38,6 +38,7 @@ function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): Rea
   return <main className="auth-page"><form className="card auth-card" onSubmit={(event) => void submit(event)}>
     <span className="eyebrow">Bet tools account</span><h2>{mode === 'signin' ? 'Sign in' : mode === 'admin-setup' ? 'Initial administrator setup' : 'Create a user account'}</h2>
     <p className="muted">{mode === 'admin-setup' ? 'Creates the first administrator only. Sign in with admin / admin, then choose a new password before continuing.' : 'Your saved sets sync to your account. Drafts stay on this device.'}</p>
+    {notice && <p className="bad" role="status">{notice}</p>}
     {mode !== 'admin-setup' && <><label className="field"><span>Username</span><input type="text" autoComplete="username" minLength={1} maxLength={100} pattern="[A-Za-z0-9_.-]+" required value={username} onChange={(event) => setUsername(event.target.value)} /></label>
     <label className="field"><span>Password {mode === 'user-signup' && '(at least 12 characters)'}</span><input type="password" autoComplete={mode === 'user-signup' ? 'new-password' : 'current-password'} minLength={mode === 'user-signup' ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></label></>}
     {error && <p className="bad" role="alert">{error}</p>}
@@ -84,13 +85,14 @@ function PasswordChangeGate({ account, onChanged }: { account: Account; onChange
   return <div className="modal-backdrop"><form className="account-modal auth-card" onSubmit={(e)=>void submit(e)}><span className="eyebrow">First sign-in</span><h2>Change the default password</h2><p className="muted">The initial administrator must replace the temporary admin / admin password before using Bet Tools.</p><label className="field"><span>Current password</span><input type="password" value={current} onChange={e=>setCurrent(e.target.value)} required/></label><label className="field"><span>New password (at least 12 characters)</span><input type="password" minLength={12} value={next} onChange={e=>setNext(e.target.value)} required/></label>{error&&<p className="bad">{error}</p>}<button className="primary" disabled={busy}>{busy?'Saving…':'Change password'}</button><small>{account.username}</small></form></div>;
 }
 
-function SettingsView(): React.JSX.Element {
+function SettingsView({ onBack, onLogout }: { onBack: () => void; onLogout: () => void }): React.JSX.Element {
   const [message, setMessage] = useState('');
   const [sessions, setSessions] = useState<{ id: string; deviceName: string; userAgent: string; ipAddress: string; createdAt: string; lastSeenAt: string; current: boolean }[]>([]);
   const [sessionError, setSessionError] = useState('');
-  const loadSessions = async (): Promise<void> => { const response = await fetch('/api/auth/sessions'); if (!response.ok) throw new Error('Could not load signed-in devices.'); setSessions(await response.json() as typeof sessions); };
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const loadSessions = async (): Promise<void> => { setSessionsLoading(true); try { const response = await fetch('/api/auth/sessions',{credentials:'same-origin'}); if (!response.ok) throw new Error((await response.text()) || `Could not load signed-in devices (${response.status}).`); setSessions(await response.json() as typeof sessions); setSessionError(''); } finally { setSessionsLoading(false); } };
   useEffect(() => { void loadSessions().catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error))); }, []);
-  const revoke = async (id: string): Promise<void> => { if (!window.confirm('Revoke this sign-in session? That device will need to sign in again.')) return; const response = await fetch(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }); if (!response.ok) throw new Error((await response.text()) || 'Could not revoke session.'); await loadSessions(); setMessage('Sign-in session revoked.'); };
+  const revoke = async (session: typeof sessions[number]): Promise<void> => { if (!window.confirm(`Revoke ${session.deviceName}${session.current?' (this device)':''}? It will need to sign in again.`)) return; const response = await fetch(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: 'DELETE',credentials:'same-origin' }); if (!response.ok) throw new Error((await response.text()) || `Could not revoke session (${response.status}).`); if(session.current){onLogout();return;} await loadSessions(); setMessage('Sign-in session revoked.'); };
   const clearLocal = async (): Promise<void> => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('bet-tools-local-v1-' + encodeURIComponent(localStorage.getItem('bet:active-account') ?? 'anonymous'), 1);
@@ -106,7 +108,7 @@ function SettingsView(): React.JSX.Element {
     window.dispatchEvent(new Event('local-history-cleared'));
     setMessage('Local history and drafts were deleted from this device.');
   };
-  return <section className="settings-page"><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session.id).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
+  return <section className="settings-page"><button type="button" className="secondary-action" onClick={onBack}>← Back</button><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessionsLoading ? <p className="muted">Loading signed-in devices…</p> : sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
     <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser.</p>
     <button type="button" onClick={() => void clearLocal().catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : String(reason)))}>Delete local history</button>
     {message && <p className="muted" role="status">{message}</p>}</div></section>;
@@ -159,6 +161,7 @@ function SportsView(): React.JSX.Element {
 
 function App(): React.JSX.Element {
   const [account, setAccount] = useState<Account | null>(null);
+  const [authNotice,setAuthNotice]=useState('');
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<TabId>(() => {
     const hash = location.hash.slice(1);
@@ -175,7 +178,7 @@ function App(): React.JSX.Element {
   const [savedError, setSavedError] = useState('');
   const panelRefs = useRef(new Map<TabId, HTMLElement>());
   const [profileOpen, setProfileOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [topPanelOpen, setTopPanelOpen] = useState(true);
   const stakeRef = useRef<HTMLDivElement>(null);
   const profitRef = useRef<HTMLDivElement>(null);
 
@@ -212,7 +215,12 @@ function App(): React.JSX.Element {
       setReady(true); return;
     }
     void fetch('/api/auth/me').then(async (response) => {
-      if (response.status === 401) { localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile'); return null; }
+      if (response.status === 401) {
+        const refreshed=await fetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'});
+        if(refreshed.status===401){localStorage.removeItem('bet:active-account');localStorage.removeItem('bet:account-profile');return null;}
+        if(!refreshed.ok)throw new Error((await refreshed.text())||'Could not refresh your sign-in.');
+        return await refreshed.json() as Account;
+      }
       if (!response.ok) throw new Error('Account service unavailable');
       return await response.json() as Account;
     })
@@ -238,6 +246,32 @@ function App(): React.JSX.Element {
       });
   }, []);
 
+  useEffect(()=>{
+    if(!account)return;
+    let locked=false;
+    const expire=():void=>{if(locked)return;locked=true;setAuthNotice('Your sign-in expired. Please sign in again.');setAccount(null);localStorage.removeItem('bet:active-account');localStorage.removeItem('bet:account-profile');};
+    const onExpired=():void=>expire();window.addEventListener('app-auth-expired',onExpired);
+    const originalFetch=window.fetch.bind(window);
+    const wrapped: typeof window.fetch=async(input,init)=>{
+      const response=await originalFetch(input,init);
+      const raw=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+      const authExempt=/\/api\/auth\/(?:login|register|bootstrap|refresh|logout)(?:\?|$)/.test(raw);
+      if(response.status===401&&raw.includes('/api/')&&!authExempt)window.dispatchEvent(new Event('app-auth-expired'));
+      return response;
+    };
+    window.fetch=wrapped;
+    let lastRefreshAt=Date.now();
+    const refresh=async():Promise<void>=>{
+      lastRefreshAt=Date.now();
+      try{const response=await originalFetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'});if(response.status===401){expire();return;}if(!response.ok)throw new Error('refresh failed');const current=await response.json() as Account;if(current.id!==account.id){expire();return;}localStorage.setItem('bet:account-profile',JSON.stringify(current));}
+      catch{expire();}
+    };
+    const timer=window.setInterval(()=>void refresh(),5*60*1000);
+    const onVisible=():void=>{if(document.visibilityState==='visible'&&Date.now()-lastRefreshAt>=5*60*1000)void refresh();};
+    document.addEventListener('visibilitychange',onVisible);
+    return()=>{window.clearInterval(timer);window.removeEventListener('app-auth-expired',onExpired);document.removeEventListener('visibilitychange',onVisible);if(window.fetch===wrapped)window.fetch=originalFetch;};
+  },[account?.id]);
+
   useEffect(() => {
     tabs.forEach((tab) => {
       const panel = panelRefs.current.get(tab.id);
@@ -252,11 +286,12 @@ function App(): React.JSX.Element {
     localStorage.setItem('bet:active-account', current.id);
     localStorage.setItem('bet:account-profile', JSON.stringify(current));
     setAccount(current);
+    setAuthNotice('');
     if (navigator.onLine) void syncNow().catch(() => undefined);
   };
   const logout = async (): Promise<void> => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* clear this browser session even while offline */ }
-    setAccount(null); localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile');
+    setAccount(null); setAuthNotice(''); localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile');
   };
   const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };
   const openSaved = (result: SlipResult): void => { history.pushState(null, '', `/saved/${encodeURIComponent(result.id)}`); setSavedResult(result); setSavedError(''); setSavedViewId(result.id); };
@@ -284,24 +319,17 @@ function App(): React.JSX.Element {
 
   if (!ready) return <main className="auth-page"><p className="muted">Loading Bet tools…</p></main>;
   if (new URLSearchParams(location.search).has('view')) return <main className="public-view"><h1>Shared bet slips</h1>{publicError ? <p className="bad">{publicError}</p> : publicResult ? <ResultView result={publicResult} readOnly /> : <p>Loading shared slips…</p>}</main>;
-  if (!account) return <AuthGate onAccount={(current) => void signedIn(current)} />;
+  if (!account) return <AuthGate notice={authNotice} onAccount={(current) => void signedIn(current)} />;
   if (account.mustChangePassword) return <PasswordChangeGate account={account} onChanged={()=>{const updated={...account,mustChangePassword:false};setAccount(updated);localStorage.setItem('bet:account-profile',JSON.stringify(updated));}} />;
   if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
 
-  const visibleTabs = tabs.filter((tab) => (tab.id !== 'admin' || account.admin) && (tab.id !== 'sports' || account.admin));
+  const visibleTabs = tabs.filter((tab) => tab.id !== 'settings' && (tab.id !== 'admin' || account.admin) && (tab.id !== 'sports' || account.admin));
   return <>
-    <header className="app-header"><h1>Bet tools</h1><div className="profile-menu"><button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{account.username} ▾</button>{profileOpen && <div className="profile-dropdown"><button type="button" onClick={() => { setSettingsOpen(true); setProfileOpen(false); }}>Settings</button><button type="button" onClick={() => void logout()}>Sign out</button></div>}</div></header>
-    <nav className="tabs" aria-label="Bet tools">
-      {visibleTabs.map((tab) => <button key={tab.id} className={selected === tab.id ? 'active' : ''}
-        aria-current={selected === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>{tab.title}</button>)}
-    </nav>
+    <div className={`app-top-panel ${topPanelOpen ? '' : 'collapsed'}`}><header className="app-header"><h1>Bet tools</h1><div className="profile-menu"><button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{account.username} ▾</button>{profileOpen && <div className="profile-dropdown"><button type="button" onClick={() => { select('settings'); setProfileOpen(false); }}>Settings</button><button type="button" onClick={() => void logout()}>Sign out</button></div>}<button type="button" className="top-panel-toggle" onClick={()=>setTopPanelOpen(v=>!v)} aria-label={topPanelOpen?'Minimize top panel':'Expand top panel'}>{topPanelOpen?'⌃':'⌄'}</button></div></header>
+    {topPanelOpen && <nav className="tabs" aria-label="Bet tools">{visibleTabs.map((tab) => <button key={tab.id} className={selected === tab.id ? 'active' : ''} aria-current={selected === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}><span aria-hidden="true">{{slips:'▤',tools:'⚒',sports:'⚽',admin:'♙',settings:'⚙'}[tab.id]}</span> {tab.title}</button>)}</nav>}</div>
     <main>
-      {visibleTabs.map((tab) => <section key={tab.id} hidden={selected !== tab.id}
-        ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>
-        {tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}
-      </section>)}
+      {[...visibleTabs, tabs.find(t=>t.id==='settings')!].map((tab) => <section key={tab.id} hidden={selected !== tab.id} ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>{tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'settings' ? <SettingsView onBack={()=>select('slips')} onLogout={()=>void logout()} /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}</section>)}
     </main>
-    {settingsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="account-modal" role="dialog" aria-modal="true"><button className="modal-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button><SettingsView /></section></div>}
   </>;
 }
 

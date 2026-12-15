@@ -302,3 +302,52 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
 .slip-card:fullscreen { overflow:auto; padding:24px; background:var(--bg); }
 .flow-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; }
 @media (max-width: 700px) { .tools-view { grid-template-columns:1fr; } .slip-list { grid-template-columns:minmax(0,1fr); } .slip-card,.slip-summary { width:100%; min-width:0; } .set-list-card > summary { align-items:flex-start; flex-direction:column; } .slips-fab { right:18px; bottom:max(18px,env(safe-area-inset-bottom)); } }
+
+/* Updated Bet Tools navigation and slip set controls */
+.app-top-panel { position: sticky; top: 0; z-index: 45; background: var(--bg); box-shadow: 0 2px 8px #11182712; }
+.app-top-panel.collapsed .app-header { padding-bottom: 5px; }
+.top-panel-toggle { min-width: 34px; border-radius: 999px; }
+.tabs button { display:flex; justify-content:center; align-items:center; gap:7px; }
+.tabs button span { font-size:1.05rem; }
+.slip-set-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0 18px; padding:12px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.slip-set-filters .field { margin:0; }
+.set-list-card { width:100%; min-width:0; }
+.set-list-card > summary { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.set-list-card:fullscreen { overflow:auto; padding:20px; background:var(--bg); }
+.status-tag { padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:#ececf3; }
+.status-tag.draft { background:#fff3d4; color:#795b00; }
+.status-tag.saved { background:#e2f5ea; color:#17643e; }
+.status-tag.archived { background:#e9e9ee; color:#54545d; }
+.set-card-actions { align-items:center; }
+.icon-action { display:inline-grid; place-items:center; width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; }
+.danger-action { color:#b3263c; }
+.share-menu-wrap { position:relative; }
+.share-menu { position:absolute; z-index:15; right:0; top:calc(100% + 4px); display:grid; min-width:140px; padding:5px; background:white; border:1px solid var(--line); border-radius:9px; box-shadow:0 6px 20px #11182728; }
+.share-menu button { text-align:left; border:0; }
+.global-results > summary { display:flex; justify-content:space-between; gap:10px; cursor:pointer; }
+.global-results .settlement-list { margin-top:10px; }
+.result-decided { opacity:.76; }
+.result-decided small { display:block; color:var(--muted); }
+.match-add-tools { display:flex; gap:8px; align-items:end; margin:8px 0; }
+.match-add-tools select { flex:1; min-width:0; }
+.match-delete-icon { position:absolute; top:7px; right:7px; z-index:3; display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:50%; color:#b3263c; background:white; }
+.match-summary { position:relative; padding-right:38px; }
+.flow-compact { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:6px; }
+.flow-summary-text { margin-left:auto; color:var(--muted); font-size:.83rem; }
+.slips-fab { display:grid; place-items:center; line-height:1; }
+.extra-summary { margin-top:8px; }
+@media (max-width:700px) { .slip-set-filters { grid-template-columns:1fr; } .set-list-card > summary { flex-direction:row; align-items:center; } .flow-summary-text { width:100%; margin-left:0; } .match-add-tools { align-items:stretch; } .match-add-tools select { width:50%; } .match-add-tools button { flex:1; } }
+
+/* Match selection, multi-set union, and compact formula previews. */
+.match-selection-tools,.set-combine-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.match-selection-tools input { flex:1 1 220px; min-width:140px; }
+.match-use-checkbox { display:flex; align-items:center; gap:5px; margin:0; font-size:.72rem; white-space:nowrap; }
+.match-summary { grid-template-columns:auto minmax(0,1fr) auto auto; }
+.calc-preview { display:block; margin-top:2px; font-size:.68rem; line-height:1; color:var(--muted,#667085); }
+.extra-parameter { border-top:1px solid var(--line,#e5e7eb); padding-top:10px; }
+.set-select-check { display:inline-flex; gap:5px; align-items:center; margin-right:8px; font-size:.75rem; }
+.set-combine-toolbar { position:sticky; top:var(--tabs-height,64px); z-index:3; padding:8px; background:var(--panel,#fff); border:1px solid var(--line,#e5e7eb); border-radius:10px; }
+.slip-card.bet-placed { border-color:#53a675; background:#f0fbf4; }
+.slip-card.bet-placed .slip-header { background:rgba(38,150,82,.08); }
+.flow-toggle:disabled { opacity:.55; cursor:not-allowed; }
+@media (max-width:700px) { .match-selection-tools { align-items:stretch; } .match-selection-tools > * { flex:1 1 auto; } .set-combine-toolbar { top:0; } }

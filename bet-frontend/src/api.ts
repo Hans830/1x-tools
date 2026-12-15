@@ -16,6 +16,7 @@ export interface MatchInput {
   awaySport?: string;
   startTime?: string;
   setAside?: boolean;
+  selectedForSlip?: boolean;
 }
 
 export interface SlipRequest {

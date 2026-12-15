@@ -33,13 +33,13 @@ public class AuthController {
 
     @PostMapping("/users")
     public void createUser(@RequestBody CreateUser user, HttpServletRequest request, HttpServletResponse response) {
-        auth.createUser(user.username(), user.password(), user.role(), request);
+        auth.createUser(user.username(), user.password(), user.role(), request, response);
         response.setStatus(HttpStatus.NO_CONTENT.value());
     }
 
     @PostMapping("/password")
     public void changePassword(@RequestBody ChangePassword value, HttpServletRequest request, HttpServletResponse response) {
-        auth.changePassword(value.currentPassword(), value.newPassword(), request);
+        auth.changePassword(value.currentPassword(), value.newPassword(), request, response);
         response.setStatus(HttpStatus.NO_CONTENT.value());
     }
 

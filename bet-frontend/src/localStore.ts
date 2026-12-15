@@ -1,6 +1,6 @@
 export interface LocalRecord<T = unknown> {
   id: string;
-  kind: 'matches' | 'slip-set' | 'slip-draft' | 'match-template' | 'calculator' | 'teams' | 'sports';
+  kind: 'matches' | 'slip-set' | 'slip-draft' | 'match-template' | 'match-results' | 'calculator' | 'teams' | 'sports';
   createdAt: string;
   updatedAt: string;
   payload: T;

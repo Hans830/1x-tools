@@ -94,7 +94,7 @@ public class BetApiController {
         for (JsonNode record : records) {
             String id = requiredText(record, "id");
             String kind = requiredText(record, "kind");
-            if (!List.of("slip-set", "calculator", "teams", "sports").contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Match drafts stay on the device.");
+            if (!List.of("slip-set", "match-results", "calculator", "teams", "sports").contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Match drafts stay on the device.");
             Instant createdAt = Instant.parse(requiredText(record, "createdAt"));
             Instant updatedAt = Instant.parse(requiredText(record, "updatedAt"));
             JsonNode payload = record.path("payload");
@@ -151,6 +151,21 @@ public class BetApiController {
         SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
         return readJson(entity.getResponseJson());
+    }
+
+    @DeleteMapping("/sets/{id}")
+    @Transactional
+    public void deleteSet(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) {
+        UserAccountEntity owner = auth.requireAccount(request);
+        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        String oldViewKey = entity.getViewKey();
+        String requestHash = entity.getRequestHash();
+        slipSetViewKeys.deleteAllBySlipSetId(id);
+        syncRecords.deleteAll(syncRecords.findAllByClientIdStartingWithAndRecordId(owner.getId() + ":", "slip-" + id));
+        slipSets.delete(entity);
+        redis.delete("bet:view:" + oldViewKey);
+        redis.delete("bet:slips:" + requestHash);
     }
 
     @GetMapping("/catalog/{kind}")

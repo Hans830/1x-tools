@@ -7,6 +7,7 @@ import java.time.Instant;
 
 public interface SyncRecordRepository extends JpaRepository<SyncRecordEntity, Long> {
     Optional<SyncRecordEntity> findByClientIdAndRecordId(String clientId, String recordId);
+    List<SyncRecordEntity> findAllByClientIdStartingWithAndRecordId(String clientIdPrefix, String recordId);
     List<SyncRecordEntity> findAllByClientIdStartingWithAndKindOrderByUpdatedAtDesc(String clientIdPrefix, String kind);
     List<SyncRecordEntity> findAllByUpdatedAtGreaterThanEqualAndUpdatedAtLessThanOrderByUpdatedAtDesc(Instant from, Instant to);
 }

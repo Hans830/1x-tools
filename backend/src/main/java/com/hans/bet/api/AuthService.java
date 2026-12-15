@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -58,16 +57,19 @@ public class AuthService {
         return authenticate("admin", "admin", request, response);
     }
 
-    public void createUser(String username, String password, String role, HttpServletRequest request) {
+    public void createUser(String username, String password, String role, HttpServletRequest request, HttpServletResponse response) {
         String normalized = normalizeUsername(username); validatePassword(password);
         if (!"admin".equals(role) && !"viewer".equals(role) && !"editor".equals(role)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid account role.");
-        Reply created = hansAuth.postAuthorized("/auth/users", json(Map.of("username", normalized, "password", password, "role", role)), bearer(request));
+        String payload = json(Map.of("username", normalized, "password", password, "role", role));
+        Reply created = hansAuth.postAuthorized("/auth/users", payload, bearer(request));
         if (created.status() != 204) throw upstreamError(created);
     }
 
-    public void changePassword(String currentPassword, String newPassword, HttpServletRequest request) {
+    public void changePassword(String currentPassword, String newPassword, HttpServletRequest request, HttpServletResponse response) {
+        if (currentPassword == null || currentPassword.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter your current password.");
         validatePassword(newPassword);
-        Reply changed = hansAuth.putAuthorized("/auth/password", json(Map.of("current_password", currentPassword, "new_password", newPassword)), bearer(request));
+        String payload = json(Map.of("current_password", currentPassword, "new_password", newPassword));
+        Reply changed = hansAuth.putAuthorized("/auth/password", payload, bearer(request));
         if (changed.status() != 204) throw upstreamError(changed);
     }
 
@@ -96,7 +98,10 @@ public class AuthService {
         String refreshToken = cookie(request, "hans_auth_refresh");
         if (refreshToken.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No refresh session.");
         Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
-        if (refreshed.status() != 200) throw upstreamError(refreshed);
+        if (refreshed.status() != 200) {
+            if (refreshed.status() == 401 && response != null) clearCookies(response);
+            throw upstreamError(refreshed);
+        }
         forwardCookies(refreshed, response);
         String accessToken = body(refreshed).path("access_token").asText("");
         if (accessToken.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned no access token.");
@@ -108,15 +113,6 @@ public class AuthService {
     public JsonNode sessions(HttpServletRequest request, HttpServletResponse response) {
         String accessToken = bearer(request);
         Reply result = hansAuth.get("/auth/sessions", accessToken);
-        if (result.status() == 401) {
-            String refreshToken = cookie(request, "hans_auth_refresh");
-            if (refreshToken.isBlank()) throw upstreamError(result);
-            Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
-            if (refreshed.status() != 200) throw upstreamError(refreshed);
-            forwardCookies(refreshed, response);
-            accessToken = body(refreshed).path("access_token").asText("");
-            result = hansAuth.get("/auth/sessions", accessToken);
-        }
         if (result.status() != 200) throw upstreamError(result);
         return body(result);
     }
@@ -124,15 +120,6 @@ public class AuthService {
     public void revokeSession(String sessionId, HttpServletRequest request, HttpServletResponse response) {
         String accessToken = bearer(request);
         Reply result = hansAuth.delete("/auth/sessions/" + java.net.URLEncoder.encode(sessionId, java.nio.charset.StandardCharsets.UTF_8), accessToken);
-        if (result.status() == 401) {
-            String refreshToken = cookie(request, "hans_auth_refresh");
-            if (refreshToken.isBlank()) throw upstreamError(result);
-            Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
-            if (refreshed.status() != 200) throw upstreamError(refreshed);
-            forwardCookies(refreshed, response);
-            accessToken = body(refreshed).path("access_token").asText("");
-            result = hansAuth.delete("/auth/sessions/" + java.net.URLEncoder.encode(sessionId, java.nio.charset.StandardCharsets.UTF_8), accessToken);
-        }
         if (result.status() != 204) throw upstreamError(result);
     }
 
@@ -145,23 +132,11 @@ public class AuthService {
 
     public UserAccountEntity accountFor(HttpServletRequest request, HttpServletResponse response) {
         String accessToken = bearer(request);
-        if (!accessToken.isBlank()) {
-            Reply identity = hansAuth.get("/internal/verify", accessToken);
-            if (identity.status() == 204) return localAccount(identity);
-            if (identity.status() != 401) throw upstreamError(identity);
-        }
-
-        String refreshToken = cookie(request, "hans_auth_refresh");
-        if (refreshToken.isBlank()) return null;
-        try {
-            return refresh(request, response);
-        } catch (ResponseStatusException exception) {
-            if (exception.getStatusCode().value() == 401) {
-                clearCookies(response);
-                return null;
-            }
-            throw exception;
-        }
+        if (accessToken.isBlank()) return null;
+        Reply identity = hansAuth.get("/internal/verify", accessToken);
+        if (identity.status() == 204) return localAccount(identity);
+        if (identity.status() == 401) return null;
+        throw upstreamError(identity);
     }
 
     public UserAccountEntity requireAccount(HttpServletRequest request, HttpServletResponse response) {

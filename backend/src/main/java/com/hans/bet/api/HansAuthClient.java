@@ -91,9 +91,12 @@ public class HansAuthClient {
                     response.headers().firstValue("X-Auth-Must-Change-Password").map(Boolean::parseBoolean).orElse(false));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hans Auth is unavailable.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Hans Auth at " + baseUri + " did not respond before the request was interrupted.", exception);
         } catch (IOException | IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hans Auth is unavailable.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Cannot reach Hans Auth at " + baseUri + ": " + exception.getMessage()
+                            + ". Check that both containers are attached to hans-auth-internal and that Hans Auth is listening on port 8090.", exception);
         }
     }
 
