@@ -86,9 +86,20 @@ export async function syncNow(): Promise<number> {
 export function startPeriodicSync(): () => void {
   const run = (): void => { void syncNow().catch(() => undefined); };
   run();
-  const timer = window.setInterval(run, 60_000);
+  let timer = window.setInterval(run, 60_000);
+  let stopped = false;
+  const tune = async (): Promise<void> => {
+    try {
+      const response = await fetch(`${API}/auth/sessions`);
+      if (!response.ok || stopped) return;
+      const sessions = await response.json() as unknown[];
+      window.clearInterval(timer);
+      timer = window.setInterval(run, sessions.length > 1 ? 12_000 : 60_000);
+    } catch { /* use the normal interval when auth is offline */ }
+  };
+  void tune();
   window.addEventListener('online', run);
-  return () => { window.clearInterval(timer); window.removeEventListener('online', run); };
+  return () => { stopped = true; window.clearInterval(timer); window.removeEventListener('online', run); };
 }
 
 export async function fetchSharedSet(viewKey: string): Promise<unknown> {

@@ -279,3 +279,26 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
   .remove-match { font-size: .8rem; }
   input, select, textarea, button { font-size: 16px; }
 }
+
+/* Slips-first account layout and compact, phone-safe cards */
+.profile-menu { position: relative; }
+.profile-trigger { border-radius: 999px; }
+.profile-dropdown { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); min-width: 150px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 26px #16203624; display: grid; }
+.profile-dropdown button { text-align: left; border: 0; }
+.tools-view { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.tools-section { min-width: 0; }
+.tools-section > summary { cursor: pointer; font-weight: 700; }
+.tools-section > div { padding-top: 12px; }
+.modal-backdrop { position: fixed; z-index: 60; inset: 0; background: #11182780; display: grid; place-items: center; padding: 16px; }
+.account-modal { position: relative; width: min(850px,100%); max-height: 92vh; overflow: auto; padding: 20px; border-radius: 16px; background: var(--bg); }
+.modal-close { position: sticky; float: right; top: 0; z-index: 2; }
+.slips-title,.builder-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.slips-fab { position: fixed; z-index: 30; right: max(22px,calc((100vw - 1200px)/2)); bottom: max(22px,env(safe-area-inset-bottom)); width:58px; height:58px; border:0; border-radius:50%; color:white; background:var(--accent); font-size:32px; box-shadow:0 6px 24px #241a5050; }
+.set-list-card { margin: 10px 0; padding: 12px; min-width:0; }
+.set-list-card > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer; }
+.set-card-actions { display:flex; gap:8px; margin:10px 0; }
+.slips-view > h3 { margin:22px 0 8px; }
+.slip-card { width:100%; min-width:0; }
+.slip-card:fullscreen { overflow:auto; padding:24px; background:var(--bg); }
+.flow-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; }
+@media (max-width: 700px) { .tools-view { grid-template-columns:1fr; } .slip-list { grid-template-columns:minmax(0,1fr); } .slip-card,.slip-summary { width:100%; min-width:0; } .set-list-card > summary { align-items:flex-start; flex-direction:column; } .slips-fab { right:18px; bottom:max(18px,env(safe-area-inset-bottom)); } }

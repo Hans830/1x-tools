@@ -52,6 +52,25 @@ public class AuthService {
         return authenticate(normalized, password, request, response);
     }
 
+    public UserAccountEntity bootstrap(HttpServletRequest request, HttpServletResponse response) {
+        Reply created = hansAuth.post("/auth/bootstrap", "{}", null);
+        if (created.status() != 201) throw upstreamError(created);
+        return authenticate("admin", "admin", request, response);
+    }
+
+    public void createUser(String username, String password, String role, HttpServletRequest request) {
+        String normalized = normalizeUsername(username); validatePassword(password);
+        if (!"admin".equals(role) && !"viewer".equals(role) && !"editor".equals(role)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid account role.");
+        Reply created = hansAuth.postAuthorized("/auth/users", json(Map.of("username", normalized, "password", password, "role", role)), bearer(request));
+        if (created.status() != 204) throw upstreamError(created);
+    }
+
+    public void changePassword(String currentPassword, String newPassword, HttpServletRequest request) {
+        validatePassword(newPassword);
+        Reply changed = hansAuth.putAuthorized("/auth/password", json(Map.of("current_password", currentPassword, "new_password", newPassword)), bearer(request));
+        if (changed.status() != 204) throw upstreamError(changed);
+    }
+
     public UserAccountEntity authenticate(String username, String password, HttpServletRequest request, HttpServletResponse response) {
         String normalized = normalizeUsername(username);
         if (password == null || password.isBlank() || password.getBytes(StandardCharsets.UTF_8).length > 72) {
@@ -100,6 +119,21 @@ public class AuthService {
         }
         if (result.status() != 200) throw upstreamError(result);
         return body(result);
+    }
+
+    public void revokeSession(String sessionId, HttpServletRequest request, HttpServletResponse response) {
+        String accessToken = bearer(request);
+        Reply result = hansAuth.delete("/auth/sessions/" + java.net.URLEncoder.encode(sessionId, java.nio.charset.StandardCharsets.UTF_8), accessToken);
+        if (result.status() == 401) {
+            String refreshToken = cookie(request, "hans_auth_refresh");
+            if (refreshToken.isBlank()) throw upstreamError(result);
+            Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
+            if (refreshed.status() != 200) throw upstreamError(refreshed);
+            forwardCookies(refreshed, response);
+            accessToken = body(refreshed).path("access_token").asText("");
+            result = hansAuth.delete("/auth/sessions/" + java.net.URLEncoder.encode(sessionId, java.nio.charset.StandardCharsets.UTF_8), accessToken);
+        }
+        if (result.status() != 204) throw upstreamError(result);
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
@@ -171,6 +205,7 @@ public class AuthService {
             }
         }
         UserAccountEntity saved = changed ? users.save(account) : account;
+        saved.setMustChangePassword(identity.mustChangePassword());
         if (changed) legacySessions.deleteAllByUserId(saved.getId());
         return saved;
     }
@@ -260,6 +295,6 @@ public class AuthService {
     }
 
     public static AccountView view(UserAccountEntity user) {
-        return new AccountView(user.getId(), user.getUsername(), user.getRole(), "ADMIN".equals(user.getRole()));
+        return new AccountView(user.getId(), user.getUsername(), user.getRole(), "ADMIN".equals(user.getRole()), user.isMustChangePassword());
     }
 }

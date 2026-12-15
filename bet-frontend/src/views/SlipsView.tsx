@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type JSX, type KeyboardEvent } from 'react';
 import { cacheSlipSet, findCachedSlipSet, slipRequestHash, type MatchInput, type Method, type SlipRequest, type SlipResult } from '../api';
-import { allRecords, clearSynced, deleteRecord, putRecord, type LocalRecord } from '../localStore';
-import { fetchSharedSet, startPeriodicSync, subscribeSync, syncNow, updateStatus, type SyncStatus } from '../sync';
+import { allRecords, deleteRecord, putRecord, type LocalRecord } from '../localStore';
+import { startPeriodicSync, subscribeSync, syncNow, type SyncStatus } from '../sync';
 import { generateSlipSet, validateMatchInputs } from '../domain';
 import { evaluateAmountList, evaluateMathExpression } from '../math';
 
@@ -66,6 +66,7 @@ function SlipFlowPanel({ result, slip, editable, onChange }: {
   result: SlipResult; slip: SlipResult['slips'][number]; editable: boolean; onChange?: (result: SlipResult) => void;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : 1;
   const defaultMultiplier = Math.max(1.001, slip.multiplier / bonus);
   const [multiplier, setMultiplier] = useState(String(slip.flowMultiplier ?? defaultMultiplier));
@@ -79,12 +80,8 @@ function SlipFlowPanel({ result, slip, editable, onChange }: {
   const stakeValid = stakeValue !== null && stakeValue > 0;
   const requiredStake = multiplierValid ? remainingPayout / (multiplierValue * bonus) : 0;
   const openFlow = (): void => {
-    const next = !open;
-    if (next) {
-      setMultiplier(String(activeDefault));
-      setAmount(amountToReach(remainingPayout, activeDefault, bonus));
-    }
-    setOpen(next);
+    if (!open) { setMultiplier(String(activeDefault)); setAmount(amountToReach(remainingPayout, activeDefault, bonus)); setOpen(true); setMinimized(false); }
+    else setMinimized((value) => !value);
   };
   const recordStake = (): void => {
     if (!multiplierValid || stakeValue === null || stakeValue <= 0) return;
@@ -102,10 +99,11 @@ function SlipFlowPanel({ result, slip, editable, onChange }: {
     onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? { ...item, flowMultiplier: nextMultiplier, flowEntries: nextEntries } : item) });
   };
   return <div className="flow-section">
-    <button type="button" className={`calculator-open flow-toggle ${open ? 'active' : ''}`} onClick={openFlow} title="Track partial stakes and multiplier changes until this slip reaches its payout">{open ? 'Close flow' : 'Flow'}</button>
-    {open && <section className="flow-panel" aria-label={`Payout flow for slip ${slip.index + 1}`}>
+    <button type="button" className={`calculator-open flow-toggle ${open ? 'active' : ''}`} onClick={openFlow} title="Track partial stakes and multiplier changes until this slip reaches its payout">{!open ? 'Create new flow' : minimized ? 'Show flow' : 'Minimize flow'}</button>
+    {open && minimized && <div className="flow-summary"><span>Payout {money(slip.payout - remainingPayout)}</span><span>Stake {money(entries.reduce((sum,e)=>sum+e.amount,0))}</span><span>Relative stake {entries.reduce((sum,e)=>sum+e.amount,0) ? ((slip.payout-remainingPayout)/entries.reduce((sum,e)=>sum+e.amount,0)).toFixed(3) : '—'}</span><button type="button" onClick={()=>{if(entries.length&&!window.confirm('Delete this non-empty flow? Recorded stakes will be removed.'))return;onChange?.({...result,slips:result.slips.map(item=>item.index===slip.index?{...item,flowEntries:[],flowMultiplier:undefined}:item)});setOpen(false);}}>Delete flow</button></div>}
+    {open && !minimized && <section className="flow-panel" aria-label={`Payout flow for slip ${slip.index + 1}`}>
       <header><div><strong>Stake flow</strong><small>Target payout: {money(slip.payout)}{bonus > 1 ? ` · accumulator ×${bonus.toFixed(2)}` : ''}</small></div>
-        <button type="button" className="flow-close" onClick={() => setOpen(false)} aria-label="Close flow">×</button></header>
+        <button type="button" className="flow-close" onClick={() => setMinimized(true)} aria-label="Minimize flow">−</button></header>
       <div className="flow-inputs">
         <label className="field"><span>Current multiplier (excluding bonus)</span><input type="number" min="1.001" step="0.001" value={multiplier} disabled={!editable} onChange={(event) => {
           const value = event.target.value; setMultiplier(value);
@@ -283,7 +281,7 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
     <div className="slip-list">{orderedSlips.map(({ slip, position, events }) => {
       const previous = orderedSlips[position - 1];
       const previousEvents = new Set(previous?.events.map((event) => `${event.match}\u001f${event.event}`) ?? []);
-      return <article className="card slip-card" key={`${result.id}-${slip.index}`}>
+      return <article className="card slip-card" key={`${result.id}-${slip.index}`} onDoubleClick={(event)=>{const card=event.currentTarget as HTMLElement;void card.requestFullscreen?.();}} title="Double-click to open full-screen">
       <header className="slip-header"><label className="placed-check"><input type="checkbox" checked={slip.placed ?? false} disabled={readOnly || result.locked}
         onChange={(event) => onChange?.({ ...result, slips: result.slips.map((item) => item.index === slip.index ? { ...item, placed: event.target.checked } : item) })} /><span>Bet placed</span></label>
         <div className="slip-multiplier-block"><span className="eyebrow">Slip {position + 1}</span><strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
@@ -313,8 +311,8 @@ export function ResultView({ result, readOnly = false, onChange }: { result: Sli
   </section>;
 }
 
-function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }: {
-  match: MatchInput; teams: TeamInfo[]; sports: SportInfo[]; onChange: (match: MatchInput) => void; onCreateTeam: (team: TeamInfo) => void; onRemove: () => void;
+function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onSaveMatch, onRemove }: {
+  match: MatchInput; teams: TeamInfo[]; sports: SportInfo[]; onChange: (match: MatchInput) => void; onCreateTeam: (team: TeamInfo) => void; onSaveMatch: (match: MatchInput) => void; onRemove: () => void;
 }): JSX.Element {
   const names = outcomeNames(match);
   const multiplierText = initialMultiplierText(match);
@@ -354,7 +352,7 @@ function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }:
         onChooseTeam={(team) => chooseTeam('away', team)} onCreateTeam={onCreateTeam} />
       <label className="field multiplier-field"><span>Multipliers by outcome position</span>
         <div className="odds-input-row"><textarea rows={1} value={multiplierText} onChange={(event) => setMultiplierText(event.target.value)} placeholder="2.10 3.20,3.40" />
-          {expectedProfit !== null && <small className={expectedProfit >= 0 ? 'good' : 'bad'}>Profit {expectedProfit.toFixed(2)}%</small>}</div>
+          {expectedProfit !== null && <small className={expectedProfit >= 0 ? 'bad' : 'good'}>Loss {(-expectedProfit).toFixed(2)}%</small>}</div>
       </label>
     </div>
     <div className="outcome-section"><div className="outcome-heading"><h4>Outcomes in multiplier order</h4>
@@ -372,11 +370,12 @@ function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }:
       </div>)}</div>
       <small className="muted compact">Spaces assign odds to consecutive outcomes. A comma starts a new group; empty groups skip one outcome. Up to 3 decimal places.</small>
     </div>
-    <button type="button" className="link remove-match" onClick={onRemove}>Remove match</button>
+    <div className="match-template-actions"><button type="button" className="link" onClick={()=>onSaveMatch(match)}>Save match for 7 days</button><button type="button" className="link remove-match" onClick={onRemove}>Remove match</button></div>
   </details>;
 }
 
-export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) => void }): JSX.Element {
+export function SlipsView({ onOpenSaved: _onOpenSaved }: { onOpenSaved: (result: SlipResult) => void }): JSX.Element {
+  type DraftPayload = { result?: SlipResult; request: SlipRequest; replacesId?: string };
   const [matches, setMatches] = useState<MatchInput[]>([]);
   const [teams, setTeams] = useState<TeamInfo[]>([]);
   const [sports, setSports] = useState<SportInfo[]>(DEFAULT_SPORTS);
@@ -389,213 +388,78 @@ export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) =
   const [status, setStatus] = useState('');
   const [isError, setIsError] = useState(false);
   const [result, setResult] = useState<SlipResult | null>(null);
-  const [resultShared, setResultShared] = useState(false);
-  const [history, setHistory] = useState<LocalRecord<SavedSlip>[]>([]);
+  const [history, setHistory] = useState<LocalRecord<SavedSlip | DraftPayload>[]>([]);
   const [remoteHistory, setRemoteHistory] = useState<SlipResult[]>([]);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerMode, setDrawerMode] = useState<'saved' | 'shared'>('saved');
-  const [viewKey, setViewKey] = useState('');
+  const [activeDraft, setActiveDraft] = useState<string | null>(null);
+  const [replacesId, setReplacesId] = useState<string | undefined>();
+  const [creating, setCreating] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ queued: 0, lastSyncAt: null, running: false });
   const [matchesOpen, setMatchesOpen] = useState(true);
-
   const say = (message: string, error = false): void => { setStatus(message); setIsError(error); };
   const refreshHistory = async (): Promise<void> => {
-    const records = (await allRecords()).filter((record) => record.kind === 'slip-set') as LocalRecord<SavedSlip>[];
-    records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    setHistory(records);
-  };
-  const combinedHistory = useMemo(() => {
-    const recordsById = new Map<string, LocalRecord<SavedSlip>>();
-    for (const record of history) recordsById.set(record.payload.result.id, record);
-    for (const result of remoteHistory) if (!recordsById.has(result.id)) recordsById.set(result.id, {
-      id: `slip-${result.id}`, kind: 'slip-set', createdAt: result.createdAt, updatedAt: result.createdAt, payload: { result, request: {} as SlipRequest }, syncedAt: result.createdAt,
-    });
-    return [...recordsById.values()].filter((record) => {
-      const day = record.createdAt.slice(0, 10);
-      return (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
-    }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [history, remoteHistory, dateFrom, dateTo]);
-  const historyByDay = useMemo(() => {
-    const groups = new Map<string, LocalRecord<SavedSlip>[]>();
-    for (const record of combinedHistory) {
-      const day = new Date(record.createdAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-      groups.set(day, [...(groups.get(day) ?? []), record]);
+    const records = (await allRecords()).filter((r) => r.kind === 'slip-set' || r.kind === 'slip-draft' || r.kind === 'match-template') as LocalRecord<SavedSlip | DraftPayload>[];
+    const now = Date.now();
+    for (const record of records) {
+      if (record.kind === 'slip-draft' && now - Date.parse(record.updatedAt) >= 30 * 86400000) await deleteRecord(record.id);
+      if (record.kind === 'match-template' && now - Date.parse(record.createdAt) >= 7 * 86400000) await deleteRecord(record.id);
     }
-    return [...groups.entries()];
-  }, [combinedHistory]);
-
-  useEffect(() => {
-    if (!drawerOpen || drawerMode !== 'saved') return;
-    const query = new URLSearchParams({ ...(dateFrom ? { from: dateFrom } : {}), ...(dateTo ? { to: dateTo } : {}) });
-    void fetch(`/api/sets${query.size ? `?${query}` : ''}`).then(async (response) => {
-      if (response.ok) setRemoteHistory(await response.json() as SlipResult[]);
-    }).catch(() => undefined);
-  }, [drawerOpen, drawerMode, dateFrom, dateTo]);
-
+    const remaining = records.filter((r) => !(r.kind === 'slip-draft' && now - Date.parse(r.updatedAt) >= 30 * 86400000) && !(r.kind === 'match-template' && now - Date.parse(r.createdAt) >= 7 * 86400000));
+    setHistory(remaining.sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)));
+  };
   useEffect(() => {
     let active = true;
     void allRecords().then(async (records) => {
       if (!active) return;
-      const savedMatches = records.find((record) => record.id === 'matches-current');
-      if (savedMatches && Array.isArray(savedMatches.payload)) {
-        const restored = savedMatches.payload as MatchInput[];
-        setMatches(restored.map((match) => {
-          const names = match.outcomeNames?.length ? match.outcomeNames : match.events.map((event) => event.name).filter((name) => name !== 'DUMMY');
-          const multiplierText = typeof match.multiplierText === 'string' ? match.multiplierText : names.map((name) => String(match.events.find((event) => event.name === name)?.multiplier ?? '')).join(',');
-          return { ...match, outcomeNames: names, multiplierText, events: parseMultipliers(multiplierText, names) };
-        }));
-      }
-      const teamRecord = records.find((record) => record.id === 'teams-catalog');
-      const savedTeams = teamRecord && Array.isArray(teamRecord.payload) ? teamRecord.payload as (TeamInfo | string)[] : [];
-      const normalizedTeams = savedTeams.map((team) => typeof team === 'string' ? { name: team, sport: 'Other' } : team);
-      let remoteTeams: TeamInfo[] = [];
-      let remoteSports: SportInfo[] = [];
-      try {
-        const [teamResponse, sportResponse] = await Promise.all([fetch('/api/catalog/teams'), fetch('/api/catalog/sports')]);
-        if (teamResponse.ok) remoteTeams = await teamResponse.json() as TeamInfo[];
-        if (sportResponse.ok) remoteSports = await sportResponse.json() as SportInfo[];
-      } catch { /* cached local catalogs remain available offline */ }
-      const inferredTeams = (savedMatches && Array.isArray(savedMatches.payload) ? savedMatches.payload as MatchInput[] : [])
-        .flatMap((match) => [match.home, match.away].filter((name) => name.trim()).map((name) => ({ name, sport: match.sport ?? 'Other' })));
-      setTeams([...new Map([...remoteTeams, ...normalizedTeams, ...inferredTeams].map((team) => [team.name.toLocaleLowerCase(), team])).values()].sort((a, b) => a.name.localeCompare(b.name)));
-      const sportRecord = records.find((record) => record.id === 'sports-catalog');
-      if (sportRecord && Array.isArray(sportRecord.payload)) setSports(sportRecord.payload as SportInfo[]);
-      else if (remoteSports.length) setSports(remoteSports);
+      const teamRecord = records.find((r) => r.id === 'teams-catalog');
+      const localTeams = teamRecord && Array.isArray(teamRecord.payload) ? teamRecord.payload as (TeamInfo|string)[] : [];
+      let remoteTeams: TeamInfo[] = [], remoteSports: SportInfo[] = [];
+      try { const [tr,sr] = await Promise.all([fetch('/api/catalog/teams'),fetch('/api/catalog/sports')]); if(tr.ok) remoteTeams=await tr.json() as TeamInfo[]; if(sr.ok) remoteSports=await sr.json() as SportInfo[]; } catch { /* local catalog remains usable offline */ }
+      const normalized=localTeams.map((t)=>typeof t==='string'?{name:t,sport:'Other'}:t);
+      setTeams([...new Map([...remoteTeams,...normalized].map(t=>[t.name.toLowerCase(),t])).values()]);
+      const sportRecord=records.find(r=>r.id==='sports-catalog'); if(sportRecord&&Array.isArray(sportRecord.payload)) setSports(sportRecord.payload as SportInfo[]); else if(remoteSports.length) setSports(remoteSports);
       setLoaded(true);
-    }).catch((error: unknown) => { if (active) say(error instanceof Error ? error.message : String(error), true); });
-    void refreshHistory();
-    const unsubscribe = subscribeSync(setSyncStatus);
-    const stop = startPeriodicSync();
-    const sportsChanged = (event: Event): void => setSports((event as CustomEvent<SportInfo[]>).detail);
-    const localHistoryCleared = (): void => { setMatches([]); setTeams([]); setSports(DEFAULT_SPORTS); setHistory([]); setRemoteHistory([]); setResult(null); };
-    window.addEventListener('sports-updated', sportsChanged);
-    window.addEventListener('local-history-cleared', localHistoryCleared);
-    return () => { active = false; unsubscribe(); stop(); window.removeEventListener('sports-updated', sportsChanged); window.removeEventListener('local-history-cleared', localHistoryCleared); };
+    }).catch((e:unknown)=>say(e instanceof Error?e.message:String(e),true));
+    void refreshHistory(); const unsubscribe=subscribeSync(setSyncStatus); const stop=startPeriodicSync();
+    const update=(e:Event):void=>setSports((e as CustomEvent<SportInfo[]>).detail); window.addEventListener('sports-updated',update);
+    return ()=>{active=false;unsubscribe();stop();window.removeEventListener('sports-updated',update);};
   }, []);
-
   useEffect(() => {
-    if (!loaded) return;
-    const timer = window.setTimeout(() => {
-      if (matches.length === 0) {
-        void deleteRecord('matches-current').catch((error: unknown) => say(error instanceof Error ? error.message : String(error), true));
-        return;
-      }
-      const timestamp = new Date().toISOString();
-      void putRecord({ id: 'matches-current', kind: 'matches', createdAt: timestamp, updatedAt: timestamp, payload: matches, localOnly: true })
-        .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), true));
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [matches, loaded]);
-
-  const saveTeam = (team: TeamInfo): void => {
-    const next = [...new Map([...teams, team].map((value) => [value.name.toLocaleLowerCase(), value])).values()].sort((a, b) => a.name.localeCompare(b.name));
-    setTeams(next);
-    const timestamp = new Date().toISOString();
-    void putRecord({ id: 'teams-catalog', kind: 'teams', createdAt: timestamp, updatedAt: timestamp, payload: next })
-      .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), true));
+    if (!creating || !activeDraft || !loaded) return;
+    const timer=window.setTimeout(()=>{
+      const timestamp=new Date().toISOString();
+      const request:SlipRequest={summarize,method,amount:Number(evaluateMathExpression(amount)??0),minimumMultiplier:Number(minimum),numberOfEventPerSlip:Number(eventsPerSlip),matches};
+      void putRecord({id:activeDraft,kind:'slip-draft',createdAt:history.find(h=>h.id===activeDraft)?.createdAt??timestamp,updatedAt:timestamp,localOnly:true,payload:{request,...(result?{result}:{}),...(replacesId?{replacesId}:{})} satisfies DraftPayload}).then(refreshHistory);
+    },400); return ()=>window.clearTimeout(timer);
+  },[matches,method,amount,eventsPerSlip,minimum,summarize,result,creating,activeDraft,loaded]);
+  const saveMatchTemplate=(match:MatchInput):void=>{const ts=new Date().toISOString();void putRecord({id:`match-template-${crypto.randomUUID()}`,kind:'match-template',createdAt:ts,updatedAt:ts,localOnly:true,payload:match}).then(()=>{say('Match saved on this device for 7 days.');return refreshHistory();});};
+  const saveTeam=(team:TeamInfo):void=>{const next=[...new Map([...teams,team].map(t=>[t.name.toLowerCase(),t])).values()];setTeams(next);const t=new Date().toISOString();void putRecord({id:'teams-catalog',kind:'teams',createdAt:t,updatedAt:t,payload:next});};
+  const newDraft=async ():Promise<void>=>{const id=`draft-${crypto.randomUUID()}`;const ts=new Date().toISOString();setActiveDraft(id);setReplacesId(undefined);setMatches([]);setAmount('100');setMethod('Bonus');setEventsPerSlip('1');setMinimum('1.01');setSummarize(false);setResult(null);setCreating(true);await putRecord({id,kind:'slip-draft',createdAt:ts,updatedAt:ts,localOnly:true,payload:{request:{matches:[],amount:100,method:'Bonus',minimumMultiplier:1.01,numberOfEventPerSlip:1,summarize:false}}});await refreshHistory();};
+  const editDraft=(record:LocalRecord<SavedSlip|DraftPayload>):void=>{const data=record.payload as DraftPayload;const request=data.request;setActiveDraft(record.id);setReplacesId(data.replacesId);setMatches(request.matches??[]);setAmount(String(request.amount??100));setMethod(request.method??'Bonus');setEventsPerSlip(String(request.numberOfEventPerSlip??1));setMinimum(String(request.minimumMultiplier??1.01));setSummarize(Boolean(request.summarize));setResult(data.result??null);setCreating(true);};
+  const create=async():Promise<void>=>{try{validateMatchInputs(matches);const parsed=evaluateMathExpression(amount);if(parsed===null||parsed<=0)throw new Error('Enter a valid positive amount formula.');const request:SlipRequest={summarize,method,amount:parsed,minimumMultiplier:Number(minimum),numberOfEventPerSlip:Number(eventsPerSlip),matches};const hash=await slipRequestHash(request);let generated:SlipResult|null=null;try{generated=(await findCachedSlipSet(hash))?.result??null;}catch{/* generate offline */}if(!generated){generated=generateSlipSet(request,hash);cacheSlipSet(hash,generated);}setResult(generated);say(`Generated ${generated.slips.length} slips. This set is a draft until you save it.`);}catch(e){say(e instanceof Error?e.message:String(e),true);}};
+  const saveSet=async():Promise<void>=>{if(!result||!activeDraft)return;if(!window.confirm('Save this slip set to your account?'))return;const ts=new Date().toISOString();const id=`slip-${result.id}`;await putRecord({id,kind:'slip-set',createdAt:result.createdAt,updatedAt:ts,payload:{result,request:{summarize,method,amount:Number(evaluateMathExpression(amount)??0),minimumMultiplier:Number(minimum),numberOfEventPerSlip:Number(eventsPerSlip),matches},...(replacesId?{replacesId}:{})}});await deleteRecord(activeDraft);setCreating(false);setActiveDraft(null);setResult(null);say('Slip set saved.');await refreshHistory();if(navigator.onLine) void syncNow();};
+  const saveChange=async(changed:SlipResult):Promise<void>=>{setResult(changed);if(!activeDraft)return;const rec=history.find(h=>h.id===activeDraft);const data=(rec?.payload??{}) as DraftPayload;const ts=new Date().toISOString();await putRecord({id:activeDraft,kind:'slip-draft',createdAt:rec?.createdAt??ts,updatedAt:ts,localOnly:true,payload:{...data,result:changed,replacesId}});};
+  const openSaved=(record:LocalRecord<SavedSlip|DraftPayload>):void=>{if(record.kind==='slip-draft'){editDraft(record);return;}const saved=(record.payload as SavedSlip).result;const age=Date.now()-Date.parse(saved.createdAt);if(age<30*86400000&&window.confirm('Modify this saved set? It will become a draft until you save it again.')){const draftId=`draft-${crypto.randomUUID()}`;setReplacesId(saved.id);setActiveDraft(draftId);setResult(saved);const request=(record.payload as SavedSlip).request;setMatches(request.matches??saved.matches??[]);setAmount(String(request.amount??100));setMethod(request.method??'Bonus');setEventsPerSlip(String(request.numberOfEventPerSlip??1));setMinimum(String(request.minimumMultiplier??1.01));setSummarize(Boolean(request.summarize));setCreating(true);const ts=new Date().toISOString();void putRecord({id:draftId,kind:'slip-draft',createdAt:ts,updatedAt:ts,localOnly:true,payload:{result:saved,request,replacesId:saved.id}});}};
+  const savedRecords=[...history.filter(r=>r.kind==='slip-set'),...remoteHistory.filter(r=>!history.some(h=>h.kind==='slip-set'&&(h.payload as SavedSlip).result.id===r.id)).map(result=>({id:`remote-${result.id}`,kind:'slip-set' as const,createdAt:result.createdAt,updatedAt:result.createdAt,payload:{result,request:{} as SlipRequest}}))];
+  const drafts=history.filter(r=>r.kind==='slip-draft');
+  const replacedSavedIds = new Set([...drafts.map(r => (r.payload as DraftPayload).replacesId), ...history.filter(r=>r.kind==='slip-set').map(r=>(r.payload as SavedSlip & {replacesId?:string}).replacesId)].filter((id): id is string => Boolean(id)));
+  const promoteDraft = async (record: LocalRecord<SavedSlip|DraftPayload>): Promise<void> => {
+    const data=record.payload as DraftPayload; if(!data.result) { editDraft(record); say('Generate the slips before saving this draft.'); return; }
+    if(!window.confirm('Save this slip set to your account?')) return;
+    const ts=new Date().toISOString(); const result=data.result;
+    await putRecord({id:`slip-${result.id}`,kind:'slip-set',createdAt:result.createdAt,updatedAt:ts,payload:{result,request:data.request,...(data.replacesId?{replacesId:data.replacesId}:{})}});
+    await deleteRecord(record.id); await refreshHistory(); say('Slip set saved.'); if(navigator.onLine) void syncNow();
   };
-
-  const create = async (): Promise<void> => {
-    try {
-      validateMatchInputs(matches);
-      const parsedAmount = evaluateMathExpression(amount);
-      if (parsedAmount === null || parsedAmount <= 0) throw new Error('Enter a valid positive amount formula.');
-      const request: SlipRequest = {
-        summarize, method, amount: parsedAmount, minimumMultiplier: Number(minimum),
-        numberOfEventPerSlip: Number(eventsPerSlip), matches,
-      };
-      const timestamp = new Date().toISOString();
-      await putRecord({ id: 'matches-current', kind: 'matches', createdAt: timestamp, updatedAt: timestamp, payload: matches, localOnly: true });
-      const requestHash = await slipRequestHash(request);
-      say('Checking for a previously stored result…');
-      let found: Awaited<ReturnType<typeof findCachedSlipSet>> | null = null;
-      try { found = await findCachedSlipSet(requestHash); }
-      catch { say('Backend unavailable. Generating on this device; the result will sync when the connection returns.'); }
-      let created = found?.result ?? null;
-      const wasStoredOnServer = found?.storedOnServer ?? false;
-      if (created === null) {
-        say('No stored result found. Generating slips on this device…');
-        created = generateSlipSet(request, requestHash);
-        cacheSlipSet(requestHash, created);
-      }
-      await putRecord({ id: `slip-${created.id}`, kind: 'slip-set', createdAt: created.createdAt, updatedAt: timestamp,
-        payload: { result: created, request }, ...(wasStoredOnServer ? { syncedAt: timestamp } : {}) });
-      setResult(created);
-      setResultShared(false);
-      say(wasStoredOnServer ? `Loaded the previously stored result (${created.slips.length} slips).` : `Generated ${created.slips.length} slips on this device. Saved locally; sync runs every minute.`);
-      await refreshHistory();
-    } catch (error) { say(error instanceof Error ? error.message : String(error), true); }
-  };
-
-  const viewShared = async (): Promise<void> => {
-    try { setResult(await fetchSharedSet(viewKey.trim()) as SlipResult); setResultShared(true); say('Showing shared slips in read-only mode.'); }
-    catch (error) { say(error instanceof Error ? error.message : String(error), true); }
-  };
-
-  const saveResultChange = async (changed: SlipResult): Promise<void> => {
-    if (resultShared) return;
-    setResult(changed);
-    cacheSlipSet(changed.requestHash, changed);
-    const timestamp = new Date().toISOString();
-    const id = `slip-${changed.id}`;
-    const record = (await allRecords()).find((item) => item.id === id) as LocalRecord<SavedSlip> | undefined;
-    if (!record) return;
-    const updated = { ...record, updatedAt: timestamp, syncedAt: undefined, payload: { ...record.payload, result: changed } };
-    await putRecord(updated);
-    await updateStatus();
-    await refreshHistory();
-  };
-
-  const changeMatch = (index: number, match: MatchInput): void => setMatches((current) => current.map((item, i) => i === index ? match : item));
+  useEffect(()=>{void fetch('/api/sets').then(async r=>{if(r.ok)setRemoteHistory(await r.json() as SlipResult[])}).catch(()=>undefined)},[]);
   return <div className="slips-view">
-    <section className="intro-panel"><span className="eyebrow">Local-first slip builder</span>
-      <h2>Build your bet slips</h2><p>Match drafts stay on this device so you can keep editing them. Saved slip sets sync in compressed batches every minute.</p>
-    </section>
-    <div className="section-heading match-area-heading"><button type="button" className="section-toggle" aria-expanded={matchesOpen} onClick={() => setMatchesOpen((open) => !open)}><span>{matchesOpen ? '▾' : '▸'} Matches</span></button><span className="count-badge">{matches.length}</span></div>
-    {matchesOpen && <><p className="muted compact match-help">Add outcomes in order. Spaces assign consecutive odds; commas create skips. Each match must pair teams from the same sport.</p>{matches.map((match, index) => <MatchEditor key={match.id} match={match} teams={teams} sports={sports}
-      onCreateTeam={saveTeam} onChange={(value) => changeMatch(index, value)} onRemove={() => setMatches((current) => current.filter((_, i) => i !== index))} />)}
-    <button type="button" className="secondary-action add-match" onClick={() => setMatches((current) => [...current, {
-      id: crypto.randomUUID(), home: '', away: '', events: [], outcomeNames: [...DEFAULT_OUTCOMES], multiplierText: ',,',
-    }])}>+ Add match</button></>}
-
-    <section className="card generation-card"><div className="section-heading"><div><h3>Slip settings</h3><p className="muted compact">Choose how the set is calculated.</p></div></div>
-      <div className="settings-grid">
-        <label className="field"><span>Stake mode</span><select value={method} onChange={(event) => setMethod(event.target.value as Method)}>
-          {(['Bonus', 'Total', 'payout'] as const).map((value) => <option key={value}>{value}</option>)}
-        </select></label>
-        <label className="field"><span>Amount</span><input type="text" inputMode="decimal" value={amount} placeholder="e.g. 100*(1+0.03)" onChange={(event) => setAmount(event.target.value)} /></label>
-        <label className="field"><span>Matches per slip</span><input type="number" min="1" max="255" step="1" value={eventsPerSlip} onChange={(event) => setEventsPerSlip(event.target.value)} /></label>
-        <label className="field"><span>Minimum multiplier</span><input type="number" min="1.001" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></label>
-      </div>
-      <label className="field check summarize-check"><input type="checkbox" checked={summarize} onChange={(event) => setSummarize(event.target.checked)} /><span>Summarize slips</span></label>
-      <button className="primary create-button" onClick={() => void create()}>Create bet slips</button>
-    </section>
-
-    <div className={isError ? 'status bad' : 'status'} role="status">{status}</div>
-    {result && !resultShared && <ResultView result={result} onChange={(changed) => void saveResultChange(changed).catch((error: unknown) => say(error instanceof Error ? error.message : String(error), true))} />}
-
-    <section className="card device-card"><div className="device-heading"><div><h3>This device</h3>
-      <p className="muted compact">{syncStatus.queued} pending · {syncStatus.lastSyncAt ? `last sync ${new Date(syncStatus.lastSyncAt).toLocaleTimeString()}` : 'waiting for first sync'}</p></div>
-      <button onClick={() => void syncNow().then((count) => say(`Synced ${count} local records.`)).catch((error: unknown) => say(error instanceof Error ? error.message : String(error), true))}>Sync now</button></div>
-      <button className="link" onClick={() => void clearSynced().then(async (count) => { await refreshHistory(); say(`Deleted ${count} synced records from this device. Unsynced records were kept.`); })}>Delete synced local history</button>
-    </section>
-
-    <button type="button" className={`saved-drawer-handle ${drawerOpen ? 'active' : ''}`} onClick={() => { setDrawerOpen((open) => !open); setDrawerMode('saved'); }} aria-expanded={drawerOpen}>Saved slips</button>
-    <aside className={`saved-drawer ${drawerOpen ? 'open' : ''}`} aria-hidden={!drawerOpen}>
-      <header className="drawer-header"><h2>{drawerMode === 'saved' ? 'Saved slip sets' : 'View shared set'}</h2><button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close saved slips panel">×</button></header>
-      <div className="drawer-switch"><button className={drawerMode === 'saved' ? 'active' : ''} onClick={() => setDrawerMode('saved')}>Saved</button><button className={drawerMode === 'shared' ? 'active' : ''} onClick={() => setDrawerMode('shared')}>Shared key</button></div>
-      {drawerMode === 'shared' ? <><div className="shared-input-row"><label className="field"><span>Viewing key</span><input value={viewKey} onChange={(event) => setViewKey(event.target.value)} placeholder="Paste a viewing key" /></label><button onClick={() => void viewShared()}>View</button></div>
-        {resultShared && result && <ResultView result={result} readOnly />}</> : <>
-      <div className="date-filter"><label className="field"><span>From date</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label className="field"><span>To date</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label></div>
-      {combinedHistory.length === 0 ? <p className="muted">No saved slip sets in this date range.</p> : <div className="day-groups">{historyByDay.map(([day, records]) => <details className="day-group" key={day}>
-        <summary><strong>{day}</strong><span>{records.length} {records.length === 1 ? 'set' : 'sets'}</span></summary>
-        <div className="day-slip-sets">{records.map((record) => <button type="button" className="saved-set saved-set-link" key={record.id} onClick={() => onOpenSaved(record.payload.result)}>
-          <strong>{new Date(record.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {record.payload.result.slips.length} slips</strong>
-          <small>Open saved set · viewing key {record.payload.result.viewKey}</small>
-        </button>)}</div>
-      </details>)}</div>}</>}
-    </aside>
+    {!creating ? <><div className="slips-title"><div><span className="eyebrow">Your slip sets</span><h2>Slips</h2><p className="muted">Drafts stay on this device. Saved sets sync to your account. Sets older than 30 days are archived.</p></div><div className="sync-mini">{syncStatus.queued} pending sync</div></div>
+      <h3>Drafts</h3>{drafts.length?drafts.map(r=><details className="card set-list-card" key={r.id}><summary><strong>{(r.payload as DraftPayload).result?.slips.length??0} slips · Draft</strong><small>Updated {new Date(r.updatedAt).toLocaleString()}</small></summary><div className="set-card-actions"><button className="primary" onClick={()=>editDraft(r)}>Continue editing</button>{(r.payload as DraftPayload).result&&<button onClick={()=>void promoteDraft(r)}>Save set</button>}</div>{(r.payload as DraftPayload).result&&<ResultView result={(r.payload as DraftPayload).result!} readOnly />}</details>):<p className="muted">No drafts yet.</p>}
+      <h3>Saved</h3>{savedRecords.filter(r=>Date.now()-Date.parse(r.createdAt)<30*86400000&&!replacedSavedIds.has((r.payload as SavedSlip).result.id)).map(r=>{const data=r.payload as SavedSlip;return <details className="card set-list-card" key={r.id}><summary><strong>{data.result.slips.length} slips · Saved</strong><small>{new Date(r.createdAt).toLocaleString()}</small></summary><div className="set-card-actions"><button onClick={()=>openSaved(r)}>Modify</button><button onClick={()=>void navigator.clipboard.writeText(`${location.origin}${location.pathname}?view=${encodeURIComponent(data.result.viewKey)}`)}>Share link</button></div><ResultView result={data.result} readOnly /></details>})}
+      <h3>Archived</h3>{savedRecords.filter(r=>Date.now()-Date.parse(r.createdAt)>=30*86400000).map(r=>{const data=r.payload as SavedSlip;return <details className="card set-list-card" key={r.id}><summary><strong>{data.result.slips.length} slips · Archived</strong><small>{new Date(r.createdAt).toLocaleString()}</small></summary><ResultView result={data.result} readOnly /></details>})}
+      <button type="button" className="slips-fab" title="Create a new slip set" aria-label="Create a new slip set" onClick={()=>void newDraft()}>＋</button>
+    </> : <><div className="builder-heading"><button onClick={()=>{setCreating(false);setResult(null);}}>← Slips</button><div><h2>{replacesId?'Modify slip set':'Create slip set'}</h2><p className="muted">Unsaved work is retained as a draft on this device.</p></div></div>
+      <div className="section-heading match-area-heading"><button type="button" className="section-toggle" aria-expanded={matchesOpen} onClick={()=>setMatchesOpen(o=>!o)}><span>{matchesOpen?'▾':'▸'} Matches</span></button><span className="count-badge">{matches.length}</span></div>
+      {matchesOpen&&<><p className="muted compact">Enter multipliers even before choosing teams to preview the loss percentage.</p>{history.filter(h=>h.kind==='match-template').length>0&&<label className="field"><span>Reuse a match saved in the last 7 days</span><select value="" onChange={e=>{const item=history.find(h=>h.id===e.target.value);if(item)setMatches(cur=>[...cur,{...(item.payload as unknown as MatchInput),id:crypto.randomUUID()}]);}}><option value="">Choose saved match…</option>{history.filter(h=>h.kind==='match-template').map(h=><option key={h.id} value={h.id}>{(h.payload as unknown as MatchInput).home||'Home'} vs {(h.payload as unknown as MatchInput).away||'Away'} · {new Date(h.createdAt).toLocaleDateString()}</option>)}</select></label>}{matches.map((m,i)=><MatchEditor key={m.id} match={m} teams={teams} sports={sports} onCreateTeam={saveTeam} onSaveMatch={saveMatchTemplate} onChange={(v)=>setMatches(cur=>cur.map((x,j)=>j===i?v:x))} onRemove={()=>setMatches(cur=>cur.filter((_,j)=>j!==i))}/>)}<button className="secondary-action add-match" onClick={()=>setMatches(cur=>[...cur,{id:crypto.randomUUID(),home:'',away:'',events:[],outcomeNames:[...DEFAULT_OUTCOMES],multiplierText:',,'}])}>+ Add match</button></>}
+      <section className="card generation-card"><h3>Slip settings</h3><div className="settings-grid"><label className="field"><span>Stake mode</span><select value={method} onChange={e=>setMethod(e.target.value as Method)}>{(['Bonus','Total','payout'] as const).map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Amount</span><input value={amount} onChange={e=>setAmount(e.target.value)} placeholder="100*(1+0.03)"/></label><label className="field"><span>Matches per slip</span><input type="number" value={eventsPerSlip} onChange={e=>setEventsPerSlip(e.target.value)}/></label><label className="field"><span>Minimum multiplier</span><input type="number" value={minimum} onChange={e=>setMinimum(e.target.value)}/></label></div><label className="field check"><input type="checkbox" checked={summarize} onChange={e=>setSummarize(e.target.checked)}/><span>Summarize slips</span></label><button className="primary" onClick={()=>void create()}>Generate slips</button>{result&&<button className="primary" onClick={()=>void saveSet()}>Save set</button>}</section>
+      <div className={isError?'status bad':'status'} role="status">{status}</div>{result&&<ResultView result={result} onChange={c=>void saveChange(c).catch(e=>say(String(e),true))}/>}</>}
   </div>;
 }

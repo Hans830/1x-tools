@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
@@ -16,6 +17,7 @@ public class UserAccountEntity {
     @Column(nullable = false, length = 16) private String role;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "auth_subject", length = 36, unique = true) private String authSubject;
+    @Transient private boolean mustChangePassword;
 
     protected UserAccountEntity() {}
     public UserAccountEntity(String id, String username, String passwordHash, String role, Instant createdAt) {
@@ -27,6 +29,8 @@ public class UserAccountEntity {
     public String getRole() { return role; }
     public Instant getCreatedAt() { return createdAt; }
     public String getAuthSubject() { return authSubject; }
+    public boolean isMustChangePassword() { return mustChangePassword; }
+    public void setMustChangePassword(boolean value) { mustChangePassword = value; }
     public void replacePassword(String value) { passwordHash = value; }
     public void setRole(String value) { role = value; }
     public void setUsername(String value) { username = value; }

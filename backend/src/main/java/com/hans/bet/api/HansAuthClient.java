@@ -49,6 +49,33 @@ public class HansAuthClient {
         return send(request);
     }
 
+    public Reply putAuthorized(String path, String json, String accessToken) {
+        HttpRequest request = HttpRequest.newBuilder(resolve(path)).timeout(Duration.ofSeconds(8))
+                .header("Accept", "application/json").header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + accessToken).header("X-Auth-App", appId)
+                .header("X-Hans-CSRF", "1").PUT(HttpRequest.BodyPublishers.ofString(json)).build();
+        return send(request);
+    }
+
+    public Reply postAuthorized(String path, String json, String accessToken) {
+        HttpRequest request = HttpRequest.newBuilder(resolve(path)).timeout(Duration.ofSeconds(8))
+                .header("Accept", "application/json").header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + accessToken).header("X-Auth-App", appId)
+                .header("X-Hans-CSRF", "1").POST(HttpRequest.BodyPublishers.ofString(json)).build();
+        return send(request);
+    }
+
+    public Reply delete(String path, String accessToken) {
+        HttpRequest request = HttpRequest.newBuilder(resolve(path))
+                .timeout(Duration.ofSeconds(8))
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer " + accessToken)
+                .header("X-Auth-App", appId)
+                .header("X-Hans-CSRF", "1")
+                .DELETE().build();
+        return send(request);
+    }
+
     private URI resolve(String path) {
         return baseUri.resolve(path.startsWith("/") ? path.substring(1) : path);
     }
@@ -60,7 +87,8 @@ public class HansAuthClient {
                     response.headers().allValues("Set-Cookie"),
                     response.headers().firstValue("X-Auth-User-Id").orElse(""),
                     response.headers().firstValue("X-Auth-Role").orElse(""),
-                    response.headers().firstValue("X-Auth-Username").orElse(""));
+                    response.headers().firstValue("X-Auth-Username").orElse(""),
+                    response.headers().firstValue("X-Auth-Must-Change-Password").map(Boolean::parseBoolean).orElse(false));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hans Auth is unavailable.");
@@ -69,5 +97,5 @@ public class HansAuthClient {
         }
     }
 
-    public record Reply(int status, String body, List<String> setCookies, String userId, String role, String username) {}
+    public record Reply(int status, String body, List<String> setCookies, String userId, String role, String username, boolean mustChangePassword) {}
 }

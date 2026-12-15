@@ -9,42 +9,41 @@ import { allRecords, putRecord, setStorageScope } from './localStore';
 import { cacheDelete } from './cache';
 import { mountStake } from './views/stake';
 
-type Account = { id: string; username: string; role: string; admin: boolean };
-type TabId = 'stake' | 'profit' | 'slips' | 'sports' | 'settings' | 'admin';
+type Account = { id: string; username: string; role: string; admin: boolean; mustChangePassword?: boolean };
+type TabId = 'tools' | 'slips' | 'sports' | 'admin';
 const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] = [
-  { id: 'stake', title: 'Stake', mount: mountStake },
-  { id: 'profit', title: 'Profit', mount: mountProfit },
+  { id: 'tools', title: 'Tools' },
   { id: 'slips', title: 'Slips' },
   { id: 'sports', title: 'Sports' },
-  { id: 'settings', title: 'Settings' },
   { id: 'admin', title: 'Admin' },
 ];
 
 function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): React.JSX.Element {
-  const [register, setRegister] = useState(false);
+  const [mode, setMode] = useState<'signin' | 'user-signup' | 'admin-setup'>('signin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [bootstrapKey, setBootstrapKey] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const response = await fetch(`/api/auth/${register ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, bootstrapKey }) });
+      const path = mode === 'admin-setup' ? 'bootstrap' : mode === 'user-signup' ? 'register' : 'login';
+      const body = mode === 'admin-setup' ? '{}' : JSON.stringify({ username, password });
+      const response = await fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
       if (!response.ok) throw new Error((await response.text()) || 'Sign in failed.');
       onAccount(await response.json() as Account);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   };
   return <main className="auth-page"><form className="card auth-card" onSubmit={(event) => void submit(event)}>
-    <span className="eyebrow">Bet tools account</span><h2>{register ? 'Create your account' : 'Sign in'}</h2>
-    <p className="muted">Your saved sets sync to your account. Match drafts stay on this device.</p>
-    <label className="field"><span>Username</span><input type="text" autoComplete="username" minLength={1} maxLength={100} pattern="[A-Za-z0-9_.-]+" required value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-    <label className="field"><span>Password {register && '(at least 12 characters)'}</span><input type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-    {register && <label className="field"><span>First account setup key (only required for the first account)</span><input type="password" autoComplete="off" value={bootstrapKey} onChange={(event) => setBootstrapKey(event.target.value)} /></label>}
+    <span className="eyebrow">Bet tools account</span><h2>{mode === 'signin' ? 'Sign in' : mode === 'admin-setup' ? 'Initial administrator setup' : 'Create a user account'}</h2>
+    <p className="muted">{mode === 'admin-setup' ? 'Creates the first administrator only. Sign in with admin / admin, then choose a new password before continuing.' : 'Your saved sets sync to your account. Drafts stay on this device.'}</p>
+    {mode !== 'admin-setup' && <><label className="field"><span>Username</span><input type="text" autoComplete="username" minLength={1} maxLength={100} pattern="[A-Za-z0-9_.-]+" required value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+    <label className="field"><span>Password {mode === 'user-signup' && '(at least 12 characters)'}</span><input type="password" autoComplete={mode === 'user-signup' ? 'new-password' : 'current-password'} minLength={mode === 'user-signup' ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></label></>}
     {error && <p className="bad" role="alert">{error}</p>}
-    <button className="primary" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
-    <button className="link auth-switch" type="button" onClick={() => { setRegister((value) => !value); setError(''); }}>{register ? 'Already have an account? Sign in' : 'Create an account'}</button>
+    <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'admin-setup' ? 'Create initial admin (admin / admin)' : mode === 'user-signup' ? 'Create user account' : 'Sign in'}</button>
+    <button className="link auth-switch" type="button" onClick={() => { setMode(mode === 'signin' ? 'user-signup' : 'signin'); setError(''); }}> {mode === 'signin' ? 'Create user account' : 'Back to sign in'}</button>
+    {mode === 'signin' && <button className="link auth-switch" type="button" onClick={() => { setMode('admin-setup'); setError(''); }}>Initial administrator setup</button>}
   </form></main>;
 }
 
@@ -54,6 +53,8 @@ function AdminView(): React.JSX.Element {
   const [records, setRecords] = useState<{ ownerUsername: string; recordId: string; kind: string; updatedAt: string; payload: unknown }[]>([]);
   const [error, setError] = useState('');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  const [newUsername, setNewUsername] = useState(''); const [newPassword, setNewPassword] = useState(''); const [newRole, setNewRole] = useState('viewer'); const [createMessage, setCreateMessage] = useState('');
+  const createAccount = async (event: React.FormEvent): Promise<void> => { event.preventDefault(); setCreateMessage(''); const response=await fetch('/api/auth/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:newUsername,password:newPassword,role:newRole})}); if(!response.ok){setCreateMessage((await response.text())||'Could not create account.');return;} setCreateMessage(`${newRole} account created.`);setNewUsername('');setNewPassword(''); };
   const load = async (): Promise<void> => {
     setError('');
     try {
@@ -67,6 +68,7 @@ function AdminView(): React.JSX.Element {
   };
   useEffect(() => { void load(); }, []);
   return <section className="settings-page"><h2>Admin</h2>{error && <p className="bad">{error}</p>}
+    <form className="card" onSubmit={(event)=>void createAccount(event)}><h3>Create account</h3><p className="muted">Only signed-in administrators can create administrator accounts.</p><div className="settings-grid"><label className="field"><span>Username</span><input value={newUsername} onChange={e=>setNewUsername(e.target.value)} required pattern="[A-Za-z0-9_.-]+"/></label><label className="field"><span>Temporary password (12+ characters)</span><input type="password" minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/></label><label className="field"><span>Role</span><select value={newRole} onChange={e=>setNewRole(e.target.value)}><option value="viewer">User</option><option value="admin">Admin</option></select></label></div><button className="primary">Create account</button>{createMessage&&<p className="muted">{createMessage}</p>}</form>
     <div className="card"><h3>Accounts</h3><div className="account-list">{accounts.map((account) => <div key={account.id}><strong>{account.username}</strong><span>{account.role}</span></div>)}</div></div>
     <div className="card"><h3>All saved sets</h3><div className="date-filter"><label className="field"><span>From</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label className="field"><span>To</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><button onClick={() => void load()}>Filter</button></div>
       {sets.map(({ ownerUsername, result }) => <details className="admin-set" key={result.id}><summary><strong>{ownerUsername}</strong><span>{new Date(result.createdAt).toLocaleString()} · {result.slips.length} slips</span></summary><ResultView result={result} readOnly /></details>)}
@@ -76,10 +78,19 @@ function AdminView(): React.JSX.Element {
   </section>;
 }
 
+function PasswordChangeGate({ account, onChanged }: { account: Account; onChanged: () => void }): React.JSX.Element {
+  const [current, setCurrent] = useState('admin'); const [next, setNext] = useState(''); const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
+  const submit=async(e:React.FormEvent):Promise<void>=>{e.preventDefault();setBusy(true);setError('');try{const r=await fetch('/api/auth/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword:current,newPassword:next})});if(!r.ok)throw new Error((await r.text())||'Password change failed.');onChanged();}catch(err){setError(err instanceof Error?err.message:String(err));}finally{setBusy(false);}};
+  return <div className="modal-backdrop"><form className="account-modal auth-card" onSubmit={(e)=>void submit(e)}><span className="eyebrow">First sign-in</span><h2>Change the default password</h2><p className="muted">The initial administrator must replace the temporary admin / admin password before using Bet Tools.</p><label className="field"><span>Current password</span><input type="password" value={current} onChange={e=>setCurrent(e.target.value)} required/></label><label className="field"><span>New password (at least 12 characters)</span><input type="password" minLength={12} value={next} onChange={e=>setNext(e.target.value)} required/></label>{error&&<p className="bad">{error}</p>}<button className="primary" disabled={busy}>{busy?'Saving…':'Change password'}</button><small>{account.username}</small></form></div>;
+}
+
 function SettingsView(): React.JSX.Element {
   const [message, setMessage] = useState('');
-  const [sessions, setSessions] = useState<{ id: string; deviceName: string; userAgent: string; ipAddress: string; lastSeenAt: string; current: boolean }[]>([]);
-  useEffect(() => { void fetch('/api/auth/sessions').then(async (response) => { if (!response.ok) throw new Error('Could not load signed-in devices.'); setSessions(await response.json() as typeof sessions); }).catch(() => setSessions([])); }, []);
+  const [sessions, setSessions] = useState<{ id: string; deviceName: string; userAgent: string; ipAddress: string; createdAt: string; lastSeenAt: string; current: boolean }[]>([]);
+  const [sessionError, setSessionError] = useState('');
+  const loadSessions = async (): Promise<void> => { const response = await fetch('/api/auth/sessions'); if (!response.ok) throw new Error('Could not load signed-in devices.'); setSessions(await response.json() as typeof sessions); };
+  useEffect(() => { void loadSessions().catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error))); }, []);
+  const revoke = async (id: string): Promise<void> => { if (!window.confirm('Revoke this sign-in session? That device will need to sign in again.')) return; const response = await fetch(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }); if (!response.ok) throw new Error((await response.text()) || 'Could not revoke session.'); await loadSessions(); setMessage('Sign-in session revoked.'); };
   const clearLocal = async (): Promise<void> => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('bet-tools-local-v1-' + encodeURIComponent(localStorage.getItem('bet:active-account') ?? 'anonymous'), 1);
@@ -95,7 +106,7 @@ function SettingsView(): React.JSX.Element {
     window.dispatchEvent(new Event('local-history-cleared'));
     setMessage('Local history and drafts were deleted from this device.');
   };
-  return <section className="settings-page"><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · last active {new Date(session.lastSeenAt).toLocaleString()}</span></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
+  return <section className="settings-page"><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session.id).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
     <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser.</p>
     <button type="button" onClick={() => void clearLocal().catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : String(reason)))}>Delete local history</button>
     {message && <p className="muted" role="status">{message}</p>}</div></section>;
@@ -151,7 +162,7 @@ function App(): React.JSX.Element {
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<TabId>(() => {
     const hash = location.hash.slice(1);
-    return tabs.some((tab) => tab.id === hash) ? hash as TabId : 'stake';
+    return tabs.some((tab) => tab.id === hash) ? hash as TabId : 'slips';
   });
   const [publicResult, setPublicResult] = useState<SlipResult | null>(null);
   const [publicError, setPublicError] = useState('');
@@ -163,6 +174,10 @@ function App(): React.JSX.Element {
   const [savedResult, setSavedResult] = useState<SlipResult | null>(null);
   const [savedError, setSavedError] = useState('');
   const panelRefs = useRef(new Map<TabId, HTMLElement>());
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const stakeRef = useRef<HTMLDivElement>(null);
+  const profitRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onPopState = (): void => {
@@ -230,11 +245,14 @@ function App(): React.JSX.Element {
     });
   }, [account]);
 
+  useEffect(() => { if (selected === 'tools') { if (stakeRef.current) mountStake(stakeRef.current); if (profitRef.current) mountProfit(profitRef.current); } }, [selected, account]);
+
   const signedIn = async (current: Account): Promise<void> => {
     await setStorageScope(current.id);
     localStorage.setItem('bet:active-account', current.id);
     localStorage.setItem('bet:account-profile', JSON.stringify(current));
     setAccount(current);
+    if (navigator.onLine) void syncNow().catch(() => undefined);
   };
   const logout = async (): Promise<void> => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* clear this browser session even while offline */ }
@@ -267,11 +285,12 @@ function App(): React.JSX.Element {
   if (!ready) return <main className="auth-page"><p className="muted">Loading Bet tools…</p></main>;
   if (new URLSearchParams(location.search).has('view')) return <main className="public-view"><h1>Shared bet slips</h1>{publicError ? <p className="bad">{publicError}</p> : publicResult ? <ResultView result={publicResult} readOnly /> : <p>Loading shared slips…</p>}</main>;
   if (!account) return <AuthGate onAccount={(current) => void signedIn(current)} />;
+  if (account.mustChangePassword) return <PasswordChangeGate account={account} onChanged={()=>{const updated={...account,mustChangePassword:false};setAccount(updated);localStorage.setItem('bet:account-profile',JSON.stringify(updated));}} />;
   if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
 
-  const visibleTabs = tabs.filter((tab) => tab.id !== 'admin' || account.admin);
+  const visibleTabs = tabs.filter((tab) => (tab.id !== 'admin' || account.admin) && (tab.id !== 'sports' || account.admin));
   return <>
-    <header className="app-header"><h1>Bet tools</h1><div><span className="account-label">{account.username}</span><button type="button" onClick={() => void logout()}>Sign out</button></div></header>
+    <header className="app-header"><h1>Bet tools</h1><div className="profile-menu"><button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{account.username} ▾</button>{profileOpen && <div className="profile-dropdown"><button type="button" onClick={() => { setSettingsOpen(true); setProfileOpen(false); }}>Settings</button><button type="button" onClick={() => void logout()}>Sign out</button></div>}</div></header>
     <nav className="tabs" aria-label="Bet tools">
       {visibleTabs.map((tab) => <button key={tab.id} className={selected === tab.id ? 'active' : ''}
         aria-current={selected === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>{tab.title}</button>)}
@@ -279,9 +298,10 @@ function App(): React.JSX.Element {
     <main>
       {visibleTabs.map((tab) => <section key={tab.id} hidden={selected !== tab.id}
         ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>
-        {tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'settings' ? <SettingsView /> : tab.id === 'admin' ? <AdminView /> : null}
+        {tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}
       </section>)}
     </main>
+    {settingsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="account-modal" role="dialog" aria-modal="true"><button className="modal-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button><SettingsView /></section></div>}
   </>;
 }
 
