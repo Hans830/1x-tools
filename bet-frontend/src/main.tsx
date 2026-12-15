@@ -16,6 +16,7 @@ const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] 
   { id: 'tools', title: 'Tools' },
   { id: 'sports', title: 'Sports' },
   { id: 'admin', title: 'Admin' },
+  { id: 'settings', title: 'Settings' },
 ];
 
 function AuthGate({ onAccount, notice }: { onAccount: (account: Account) => void; notice?: string }): React.JSX.Element {
