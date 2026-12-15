@@ -2,19 +2,25 @@
 
 The frontend is a React + TypeScript app. Match and slip generation run in the browser. Spring Boot stores account-scoped records in PostgreSQL and caches lookups in Redis. Match drafts stay on the device; generated sets and catalogs sync in compressed batches every minute.
 
-## Start the full stack
+## Connect to Hans Auth and start the full stack
+
+Hans Auth is the source of truth for Bet Tools accounts, passwords, sessions, and roles. Start the `hans-auth-service` stack first. It must have created the Docker network `hans-auth-internal` and be running on that network. In the Hans Auth project's `.env`, enable `ALLOW_REGISTRATION=true`. Set `ADMIN_USER` to the email address that should administer Bet Tools and use a strong `ADMIN_PASSWORD`; Hans Auth creates that account with the `admin` role at startup. Existing global admins may keep their access and create an email-named admin using Hans Auth's admin user-management endpoint.
+
+Hans Auth currently accepts either handles or email usernames after the included email-compatibility update. Bet Tools sends the normalized email as the Hans Auth username. Registration must be enabled in the Hans Auth `.env` for the Bet Tools **Create account** action to work. Do not copy the Hans Auth password into the Bet Tools `.env`.
 
 ```bash
 cp .env.example .env
-# Set database, admin, and Tailscale values in .env.
+# Set database and Tailscale values in .env.
 docker compose up --build -d
 ```
 
-Set a unique `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) in `.env`. The first boot creates that admin account; the password stays in `.env` and is not included in the ZIP. Registration creates regular accounts. Each browser account has its own IndexedDB and local result cache.
+The Bet Tools backend joins the existing `hans-auth-internal` Docker network and calls `http://hans-auth:8090`. Only the backend joins that network; the frontend and Tailscale container do not. Keep the authenticator's port unpublished. Each browser account has its own IndexedDB and local result cache.
+
+The first Bet Tools boot after this update retires local password hashes and old local sessions. Existing Bet Tools account rows and saved data remain in place. To link an existing account to Hans Auth, create a Hans Auth account using the same email in Bet Tools; the backend links it to the existing Bet Tools account and preserves its local data scope. For an existing admin account, first ensure that the same email is an `admin` user in Hans Auth. New registrations receive the central `viewer` role and normal Bet Tools access.
 
 Create a Tailscale auth key and set `TS_AUTHKEY`; enable MagicDNS, HTTPS certificates, and Funnel for this machine in your tailnet policy. The Funnel policy needs a `nodeAttrs` rule granting the `funnel` attribute to the allowed tailnet members. The client joins as `bet-tools` by default, giving it a URL like `https://bet-tools.<your-tailnet-name>.ts.net`. Set `TS_HOSTNAME` to another app-specific machine name if needed. The Serve/Funnel route is configured for public HTTPS access, so anyone can reach sign-in and create their own account. The policy must permit Funnel before that URL is public. After startup, inspect the assigned public URL with `docker compose exec tailscale tailscale funnel status`. Do not share the admin password. The Tailscale state volume preserves the machine identity across restarts.
 
-Open `http://localhost:3000` on the host. PostgreSQL stores account-owned slip sets and sync records; Redis caches generated responses and public view lookups. A view key grants read-only access to only its specific slip set.
+Open `http://localhost:3000` on the host. PostgreSQL stores account-owned slip sets, sync records, and a mapping from Hans Auth identity to Bet Tools data scope; it no longer validates passwords. Redis caches generated responses and public view lookups. A view key grants read-only access to only its specific slip set.
 
 For frontend development, start the backend, then run `npm ci && npm run dev` in `bet-frontend/`. Vite forwards `/api` to `http://127.0.0.1:8765`.
 
@@ -69,7 +75,7 @@ The retractable right panel contains shared-key viewing and saved sets with date
 - `GET /api/slip-cache/{requestHash}` returns an existing stored result, or 404 when the frontend should calculate it.
 - `GET /api/view/{viewKey}` returns a saved response to the holder of its viewing key.
 - `POST /api/sync/batches` stores an idempotent gzip batch of browser records in SQL.
-- `/api/auth/*` registers, signs in, signs out, and reports the active account. Private endpoints require the HttpOnly session cookie.
+- `/api/auth/*` proxies registration, sign-in, refresh, sign-out, and current-account lookup to Hans Auth. Hans Auth owns the HttpOnly access and refresh cookies; Bet Tools verifies the access token with `/internal/verify` before any private API operation.
 - `/api/sets` returns only the signed-in user’s saved sets; `/api/admin/*` is restricted to the configured admin account.
 
 The sync endpoint accepts up to 10 MiB compressed and 50 MiB expanded per request. SQL tables are created/updated by Hibernate for this initial release.

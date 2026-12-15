@@ -15,6 +15,7 @@ public class UserAccountEntity {
     @Column(name = "password_hash", nullable = false, length = 100) private String passwordHash;
     @Column(nullable = false, length = 16) private String role;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
+    @Column(name = "auth_subject", length = 36, unique = true) private String authSubject;
 
     protected UserAccountEntity() {}
     public UserAccountEntity(String id, String email, String passwordHash, String role, Instant createdAt) {
@@ -25,6 +26,9 @@ public class UserAccountEntity {
     public String getPasswordHash() { return passwordHash; }
     public String getRole() { return role; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getAuthSubject() { return authSubject; }
     public void replacePassword(String value) { passwordHash = value; }
     public void setRole(String value) { role = value; }
+    public void setEmail(String value) { email = value; }
+    public void setAuthSubject(String value) { authSubject = value; }
 }

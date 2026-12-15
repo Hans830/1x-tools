@@ -1,12 +1,12 @@
 package com.hans.bet.api;
 
 import com.hans.bet.storage.UserAccountRepository;
+import com.hans.bet.storage.UserSessionRepository;
 import java.net.URI;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -18,11 +18,10 @@ public class AuthConfiguration implements WebMvcConfigurer {
     public AuthConfiguration(AuthService auth) { this.auth = auth; }
 
     @Bean
-    public org.springframework.boot.ApplicationRunner ensureAdmin(UserAccountRepository users, PasswordEncoder passwords,
-            @Value("${app.admin-email:}") String adminEmail, @Value("${app.admin-password:}") String adminPassword) {
+    public ApplicationRunner retireLocalCredentials(UserAccountRepository users, UserSessionRepository sessions) {
         return args -> {
-            if (adminEmail.isBlank() || adminPassword.isBlank()) throw new IllegalStateException("Set ADMIN_EMAIL and ADMIN_PASSWORD before starting the public app.");
-            UserAccountEntityHolder.ensure(users, passwords, adminEmail, adminPassword);
+            users.retireLocalPasswordHashes("!hans-auth-managed!");
+            sessions.deleteAllInBatch();
         };
     }
 
@@ -42,8 +41,7 @@ public class AuthConfiguration implements WebMvcConfigurer {
                 boolean mutation = !method.equals("GET") && !method.equals("HEAD") && !method.equals("OPTIONS");
                 if (mutation) verifySameOrigin(request);
                 if (request.getRequestURI().startsWith("/api/auth/")) return true;
-                var user = auth.requireAccount(request);
-                request.setAttribute(AuthService.ACCOUNT_ATTRIBUTE, user);
+                auth.requireAccount(request, response);
                 return true;
             }
         };
@@ -59,23 +57,6 @@ public class AuthConfiguration implements WebMvcConfigurer {
             catch (RuntimeException exception) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invalid request origin."); }
             if (expectedHost == null || !expectedHost.equalsIgnoreCase(originHost)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cross-origin write rejected.");
-            }
-        }
-    }
-
-    private static final class UserAccountEntityHolder {
-        static void ensure(UserAccountRepository users, PasswordEncoder passwords, String email, String rawPassword) {
-            String normalized = email.trim().toLowerCase(java.util.Locale.ROOT);
-            if (rawPassword.length() < 12 || rawPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
-                throw new IllegalStateException("ADMIN_PASSWORD must be at least 12 characters and no more than 72 UTF-8 bytes.");
-            }
-            var existing = users.findByEmailIgnoreCase(normalized);
-            if (existing.isPresent()) {
-                existing.get().setRole("ADMIN");
-                users.save(existing.get());
-            } else {
-                users.save(new com.hans.bet.storage.UserAccountEntity(java.util.UUID.randomUUID().toString(), normalized,
-                        passwords.encode(rawPassword), "ADMIN", java.time.Instant.now()));
             }
         }
     }

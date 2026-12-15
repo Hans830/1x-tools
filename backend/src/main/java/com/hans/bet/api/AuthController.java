@@ -19,28 +19,30 @@ public class AuthController {
 
     @PostMapping("/register")
     public AccountView register(@RequestBody Credentials credentials, HttpServletResponse response) {
-        UserAccountEntity user = auth.register(credentials.email(), credentials.password());
-        response.setHeader("Set-Cookie", auth.cookieHeader(auth.issueSession(user), false));
+        UserAccountEntity user = auth.register(credentials.email(), credentials.password(), response);
         return AuthService.view(user);
     }
 
     @PostMapping("/login")
     public AccountView login(@RequestBody Credentials credentials, HttpServletResponse response) {
-        UserAccountEntity user = auth.authenticate(credentials.email(), credentials.password());
-        response.setHeader("Set-Cookie", auth.cookieHeader(auth.issueSession(user), false));
+        UserAccountEntity user = auth.authenticate(credentials.email(), credentials.password(), response);
         return AuthService.view(user);
+    }
+
+    @PostMapping("/refresh")
+    public AccountView refresh(HttpServletRequest request, HttpServletResponse response) {
+        return AuthService.view(auth.refresh(request, response));
     }
 
     @PostMapping("/logout")
     public void logout(HttpServletRequest request, HttpServletResponse response) {
-        auth.revokeSession(request);
-        response.setHeader("Set-Cookie", auth.cookieHeader("", true));
+        auth.logout(request, response);
         response.setStatus(HttpStatus.NO_CONTENT.value());
     }
 
     @GetMapping("/me")
-    public AccountView me(HttpServletRequest request) {
-        UserAccountEntity user = auth.accountFor(request);
+    public AccountView me(HttpServletRequest request, HttpServletResponse response) {
+        UserAccountEntity user = auth.accountFor(request, response);
         if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No active account.");
         return AuthService.view(user);
     }

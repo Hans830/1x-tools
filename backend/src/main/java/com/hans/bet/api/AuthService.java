@@ -1,104 +1,230 @@
 package com.hans.bet.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hans.bet.api.HansAuthClient.Reply;
 import com.hans.bet.storage.UserAccountEntity;
 import com.hans.bet.storage.UserAccountRepository;
-import com.hans.bet.storage.UserSessionEntity;
 import com.hans.bet.storage.UserSessionRepository;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Base64;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Bet Tools account mapping backed by the shared Hans Auth authority. */
 @Service
 public class AuthService {
-    public static final String COOKIE_NAME = "BET_SESSION";
     public static final String ACCOUNT_ATTRIBUTE = "bet.account";
-    private static final SecureRandom RANDOM = new SecureRandom();
-    private final UserAccountRepository users;
-    private final UserSessionRepository sessions;
-    private final PasswordEncoder passwords;
-    private final boolean secureCookie;
+    private static final String LEGACY_PASSWORD_SENTINEL = "!hans-auth-managed!";
 
-    public AuthService(UserAccountRepository users, UserSessionRepository sessions, PasswordEncoder passwords,
-                       @Value("${app.cookie-secure:true}") boolean secureCookie) {
-        this.users = users; this.sessions = sessions; this.passwords = passwords; this.secureCookie = secureCookie;
+    private final UserAccountRepository users;
+    private final UserSessionRepository legacySessions;
+    private final HansAuthClient hansAuth;
+    private final ObjectMapper mapper;
+
+    public AuthService(UserAccountRepository users, UserSessionRepository legacySessions,
+                       HansAuthClient hansAuth, ObjectMapper mapper) {
+        this.users = users;
+        this.legacySessions = legacySessions;
+        this.hansAuth = hansAuth;
+        this.mapper = mapper;
     }
 
-    @Transactional
-    public UserAccountEntity register(String email, String password) {
+    public UserAccountEntity register(String email, String password, HttpServletResponse response) {
         String normalized = normalizeEmail(email);
         validatePassword(password);
-        if (users.existsByEmailIgnoreCase(normalized)) throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with that email already exists.");
-        return users.save(new UserAccountEntity(UUID.randomUUID().toString(), normalized,
-                passwords.encode(password), "USER", Instant.now()));
+        Reply registration = hansAuth.post("/auth/register", json(Map.of("username", normalized, "password", password)), null);
+        if (registration.status() != 201) throw upstreamError(registration);
+        // Hans Auth deliberately separates account creation from sign-in.
+        return authenticate(normalized, password, response);
     }
 
-    public UserAccountEntity authenticate(String email, String password) {
+    public UserAccountEntity authenticate(String email, String password, HttpServletResponse response) {
         String normalized = normalizeEmail(email);
         if (password == null || password.isBlank() || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect.");
         }
-        UserAccountEntity user = users.findByEmailIgnoreCase(normalized)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect."));
-        if (!passwords.matches(password, user.getPasswordHash())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect.");
-        return user;
+        Reply login = hansAuth.post("/auth/login", json(Map.of("username", normalized, "password", password)), null);
+        if (login.status() != 200) throw upstreamError(login);
+        forwardCookies(login, response);
+        JsonNode payload = body(login);
+        String token = payload.path("access_token").asText("");
+        if (token.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned no access token.");
+        Reply identity = hansAuth.get("/internal/verify", token);
+        if (identity.status() != 204) throw upstreamError(identity);
+        return localAccount(identity);
     }
 
-    @Transactional
-    public String issueSession(UserAccountEntity user) {
-        sessions.deleteAllByExpiresAtBefore(Instant.now());
-        byte[] raw = new byte[32]; RANDOM.nextBytes(raw);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-        sessions.save(new UserSessionEntity(sha256(token), user.getId(), Instant.now().plus(30, ChronoUnit.DAYS)));
-        return token;
+    public UserAccountEntity refresh(HttpServletRequest request, HttpServletResponse response) {
+        String refreshToken = cookie(request, "hans_auth_refresh");
+        if (refreshToken.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No refresh session.");
+        Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
+        if (refreshed.status() != 200) throw upstreamError(refreshed);
+        forwardCookies(refreshed, response);
+        String accessToken = body(refreshed).path("access_token").asText("");
+        if (accessToken.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned no access token.");
+        Reply identity = hansAuth.get("/internal/verify", accessToken);
+        if (identity.status() != 204) throw upstreamError(identity);
+        return localAccount(identity);
     }
 
-    @Transactional
-    public UserAccountEntity accountFor(HttpServletRequest request) {
-        String token = null;
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) for (Cookie cookie : cookies) if (COOKIE_NAME.equals(cookie.getName())) token = cookie.getValue();
-        if (token == null || token.isBlank()) return null;
-        return sessions.findByTokenHashAndExpiresAtAfter(sha256(token), Instant.now())
-                .flatMap(session -> users.findById(session.getUserId())).orElse(null);
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        Reply result = hansAuth.post("/auth/logout", "{}", authCookies(request));
+        if (result.status() != 204) throw upstreamError(result);
+        if (result.setCookies().isEmpty()) clearCookies(response);
+        else forwardCookies(result, response);
     }
 
-    @Transactional
-    public void revokeSession(HttpServletRequest request) {
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) for (Cookie cookie : cookies) if (COOKIE_NAME.equals(cookie.getName())) sessions.deleteById(sha256(cookie.getValue()));
+    public UserAccountEntity accountFor(HttpServletRequest request, HttpServletResponse response) {
+        String accessToken = bearer(request);
+        if (!accessToken.isBlank()) {
+            Reply identity = hansAuth.get("/internal/verify", accessToken);
+            if (identity.status() == 204) return localAccount(identity);
+            if (identity.status() != 401) throw upstreamError(identity);
+        }
+
+        String refreshToken = cookie(request, "hans_auth_refresh");
+        if (refreshToken.isBlank()) return null;
+        try {
+            return refresh(request, response);
+        } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode().value() == 401) {
+                clearCookies(response);
+                return null;
+            }
+            throw exception;
+        }
     }
 
+    public UserAccountEntity requireAccount(HttpServletRequest request, HttpServletResponse response) {
+        UserAccountEntity account = accountFor(request, response);
+        if (account == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+        request.setAttribute(ACCOUNT_ATTRIBUTE, account);
+        return account;
+    }
+
+    /** Reuses the account already verified by AuthConfiguration for this request. */
     public UserAccountEntity requireAccount(HttpServletRequest request) {
-        UserAccountEntity user = accountFor(request);
-        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
-        return user;
+        Object existing = request.getAttribute(ACCOUNT_ATTRIBUTE);
+        if (existing instanceof UserAccountEntity account) return account;
+        return requireAccount(request, null);
     }
 
-    public String cookieHeader(String token, boolean clear) {
-        String value = clear ? "" : token;
-        String maxAge = clear ? "0" : "2592000";
-        return COOKIE_NAME + "=" + value + "; Path=/; Max-Age=" + maxAge + "; HttpOnly; SameSite=Strict" + (secureCookie ? "; Secure" : "");
+    private UserAccountEntity localAccount(Reply identity) {
+        String subject = identity.userId();
+        String email = normalizeEmail(identity.username());
+        if (subject.isBlank() || identity.role().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned incomplete identity data.");
+        }
+        UserAccountEntity account = users.findByAuthSubject(subject).orElseGet(() ->
+                users.findByEmailIgnoreCase(email).orElse(null));
+        boolean changed = false;
+        if (account == null) {
+            account = new UserAccountEntity(UUID.randomUUID().toString(), email, LEGACY_PASSWORD_SENTINEL,
+                    appRole(identity.role()), java.time.Instant.now());
+            account.setAuthSubject(subject);
+            changed = true;
+        } else {
+            if (account.getAuthSubject() != null && !account.getAuthSubject().equals(subject)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This Bet Tools account is linked to a different Hans Auth identity.");
+            }
+            if (!subject.equals(account.getAuthSubject())) { account.setAuthSubject(subject); changed = true; }
+            if (!email.equals(account.getEmail())) { account.setEmail(email); changed = true; }
+            if (!appRole(identity.role()).equals(account.getRole())) { account.setRole(appRole(identity.role())); changed = true; }
+            if (!LEGACY_PASSWORD_SENTINEL.equals(account.getPasswordHash())) {
+                account.replacePassword(LEGACY_PASSWORD_SENTINEL);
+                changed = true;
+            }
+        }
+        UserAccountEntity saved = changed ? users.save(account) : account;
+        if (changed) legacySessions.deleteAllByUserId(saved.getId());
+        return saved;
     }
 
-    public static AccountView view(UserAccountEntity user) {
-        return new AccountView(user.getId(), user.getEmail(), user.getRole(), "ADMIN".equals(user.getRole()));
+    private static String appRole(String centralRole) {
+        return "admin".equalsIgnoreCase(centralRole) ? "ADMIN" : "USER";
+    }
+
+    private String json(Object value) {
+        try { return mapper.writeValueAsString(value); }
+        catch (IOException exception) { throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not prepare authentication request."); }
+    }
+
+    private JsonNode body(Reply reply) {
+        try { return mapper.readTree(reply.body()); }
+        catch (IOException | RuntimeException exception) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned an invalid response."); }
+    }
+
+    private ResponseStatusException upstreamError(Reply reply) {
+        HttpStatus status = switch (reply.status()) {
+            case 400 -> HttpStatus.BAD_REQUEST;
+            case 401 -> HttpStatus.UNAUTHORIZED;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            case 409 -> HttpStatus.CONFLICT;
+            case 429 -> HttpStatus.TOO_MANY_REQUESTS;
+            case 502, 503, 504 -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> reply.status() >= 500 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
+        };
+        String message = "Hans Auth request failed.";
+        try {
+            JsonNode parsed = mapper.readTree(reply.body());
+            if (parsed.path("error").isTextual()) message = parsed.path("error").asText();
+        } catch (IOException | RuntimeException ignored) { /* Keep the generic message for non-JSON responses. */ }
+        return new ResponseStatusException(status, message);
+    }
+
+    private static void forwardCookies(Reply reply, HttpServletResponse response) {
+        if (response == null) return;
+        for (String cookie : reply.setCookies()) {
+            // The refresh cookie must be sent to /api routes too, because those routes perform silent refresh.
+            String rewritten = cookie.replaceAll("(?i)(;\\s*Path=)/auth(?=;|$)", "$1/");
+            response.addHeader("Set-Cookie", rewritten);
+        }
+    }
+
+    private static void clearCookies(HttpServletResponse response) {
+        if (response == null) return;
+        response.addHeader("Set-Cookie", "hans_auth_access=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure");
+        response.addHeader("Set-Cookie", "hans_auth_refresh=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure");
+    }
+
+    private static String authCookies(HttpServletRequest request) {
+        List<String> values = new ArrayList<>();
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) for (Cookie cookie : cookies) {
+            if (cookie.getName().equals("hans_auth_access") || cookie.getName().equals("hans_auth_refresh")) {
+                values.add(cookie.getName() + "=" + cookie.getValue());
+            }
+        }
+        return String.join("; ", values);
+    }
+
+    private static String bearer(HttpServletRequest request) {
+        String authorization = request.getHeader("Authorization");
+        if (authorization != null && authorization.startsWith("Bearer ")) return authorization.substring(7);
+        return cookie(request, "hans_auth_access");
+    }
+
+    private static String cookie(HttpServletRequest request, String name) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) for (Cookie cookie : cookies) if (name.equals(cookie.getName())) return cookie.getValue();
+        return "";
     }
 
     private static String normalizeEmail(String email) {
-        if (email == null || !email.matches("(?i)^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
+        if (email == null || email.length() > 254 || !email.matches("(?i)^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
+        }
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
@@ -108,8 +234,7 @@ public class AuthService {
         }
     }
 
-    private static String sha256(String value) {
-        try { return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (Exception exception) { throw new IllegalStateException("SHA-256 is unavailable.", exception); }
+    public static AccountView view(UserAccountEntity user) {
+        return new AccountView(user.getId(), user.getEmail(), user.getRole(), "ADMIN".equals(user.getRole()));
     }
 }

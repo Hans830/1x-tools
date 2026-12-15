@@ -30,11 +30,12 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/bets
       DATABASE_USER: bets
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set a unique DATABASE_PASSWORD in .env}
-      APP_ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env to the initial admin account}
-      APP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env (12+ characters)}
-      APP_COOKIE_SECURE: "true"
+      HANS_AUTH_BASE_URL: ${HANS_AUTH_BASE_URL:-http://hans-auth:8090}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+    networks:
+      - default
+      - hans-auth
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -75,3 +76,8 @@ volumes:
   bet_postgres:
   bet_redis:
   bet_tailscale_state:
+
+networks:
+  hans-auth:
+    external: true
+    name: hans-auth-internal
