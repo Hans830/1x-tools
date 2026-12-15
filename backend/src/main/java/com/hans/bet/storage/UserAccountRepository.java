@@ -9,9 +9,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface UserAccountRepository extends JpaRepository<UserAccountEntity, String> {
-    Optional<UserAccountEntity> findByEmailIgnoreCase(String email);
+    Optional<UserAccountEntity> findByUsernameIgnoreCase(String username);
     Optional<UserAccountEntity> findByAuthSubject(String authSubject);
-    boolean existsByEmailIgnoreCase(String email);
+    boolean existsByUsernameIgnoreCase(String username);
     List<UserAccountEntity> findAllByOrderByCreatedAtDesc();
 
     @Modifying

@@ -9,7 +9,7 @@ import { allRecords, putRecord, setStorageScope } from './localStore';
 import { cacheDelete } from './cache';
 import { mountStake } from './views/stake';
 
-type Account = { id: string; email: string; role: string; admin: boolean };
+type Account = { id: string; username: string; role: string; admin: boolean };
 type TabId = 'stake' | 'profit' | 'slips' | 'sports' | 'settings' | 'admin';
 const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] = [
   { id: 'stake', title: 'Stake', mount: mountStake },
@@ -22,14 +22,15 @@ const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] 
 
 function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): React.JSX.Element {
   const [register, setRegister] = useState(false);
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [bootstrapKey, setBootstrapKey] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const response = await fetch(`/api/auth/${register ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const response = await fetch(`/api/auth/${register ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, bootstrapKey }) });
       if (!response.ok) throw new Error((await response.text()) || 'Sign in failed.');
       onAccount(await response.json() as Account);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
@@ -38,8 +39,9 @@ function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): Rea
   return <main className="auth-page"><form className="card auth-card" onSubmit={(event) => void submit(event)}>
     <span className="eyebrow">Bet tools account</span><h2>{register ? 'Create your account' : 'Sign in'}</h2>
     <p className="muted">Your saved sets sync to your account. Match drafts stay on this device.</p>
-    <label className="field"><span>Email</span><input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <label className="field"><span>Username</span><input type="text" autoComplete="username" minLength={1} maxLength={100} pattern="[A-Za-z0-9_.-]+" required value={username} onChange={(event) => setUsername(event.target.value)} /></label>
     <label className="field"><span>Password {register && '(at least 12 characters)'}</span><input type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+    {register && <label className="field"><span>First account setup key (only required for the first account)</span><input type="password" autoComplete="off" value={bootstrapKey} onChange={(event) => setBootstrapKey(event.target.value)} /></label>}
     {error && <p className="bad" role="alert">{error}</p>}
     <button className="primary" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
     <button className="link auth-switch" type="button" onClick={() => { setRegister((value) => !value); setError(''); }}>{register ? 'Already have an account? Sign in' : 'Create an account'}</button>
@@ -48,8 +50,8 @@ function AuthGate({ onAccount }: { onAccount: (account: Account) => void }): Rea
 
 function AdminView(): React.JSX.Element {
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [sets, setSets] = useState<{ ownerEmail: string; result: SlipResult }[]>([]);
-  const [records, setRecords] = useState<{ ownerEmail: string; recordId: string; kind: string; updatedAt: string; payload: unknown }[]>([]);
+  const [sets, setSets] = useState<{ ownerUsername: string; result: SlipResult }[]>([]);
+  const [records, setRecords] = useState<{ ownerUsername: string; recordId: string; kind: string; updatedAt: string; payload: unknown }[]>([]);
   const [error, setError] = useState('');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const load = async (): Promise<void> => {
@@ -59,23 +61,25 @@ function AdminView(): React.JSX.Element {
       const [accountResponse, setResponse, recordResponse] = await Promise.all([fetch('/api/admin/accounts'), fetch(`/api/admin/sets${suffix ? `?${suffix}` : ''}`), fetch(`/api/admin/records${suffix ? `?${suffix}` : ''}`)]);
       if (!accountResponse.ok || !setResponse.ok || !recordResponse.ok) throw new Error('Admin access required, or the admin data could not be loaded.');
       setAccounts(await accountResponse.json() as Account[]);
-      setSets(await setResponse.json() as { ownerEmail: string; result: SlipResult }[]);
-      setRecords(await recordResponse.json() as { ownerEmail: string; recordId: string; kind: string; updatedAt: string; payload: unknown }[]);
+      setSets(await setResponse.json() as { ownerUsername: string; result: SlipResult }[]);
+      setRecords(await recordResponse.json() as { ownerUsername: string; recordId: string; kind: string; updatedAt: string; payload: unknown }[]);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   };
   useEffect(() => { void load(); }, []);
   return <section className="settings-page"><h2>Admin</h2>{error && <p className="bad">{error}</p>}
-    <div className="card"><h3>Accounts</h3><div className="account-list">{accounts.map((account) => <div key={account.id}><strong>{account.email}</strong><span>{account.role}</span></div>)}</div></div>
+    <div className="card"><h3>Accounts</h3><div className="account-list">{accounts.map((account) => <div key={account.id}><strong>{account.username}</strong><span>{account.role}</span></div>)}</div></div>
     <div className="card"><h3>All saved sets</h3><div className="date-filter"><label className="field"><span>From</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label className="field"><span>To</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><button onClick={() => void load()}>Filter</button></div>
-      {sets.map(({ ownerEmail, result }) => <details className="admin-set" key={result.id}><summary><strong>{ownerEmail}</strong><span>{new Date(result.createdAt).toLocaleString()} · {result.slips.length} slips</span></summary><ResultView result={result} readOnly /></details>)}
+      {sets.map(({ ownerUsername, result }) => <details className="admin-set" key={result.id}><summary><strong>{ownerUsername}</strong><span>{new Date(result.createdAt).toLocaleString()} · {result.slips.length} slips</span></summary><ResultView result={result} readOnly /></details>)}
     </div>
-    <div className="card"><h3>All synced records ({records.length})</h3>{records.map((record) => <details className="admin-set" key={`${record.ownerEmail}-${record.recordId}`}><summary><strong>{record.ownerEmail} · {record.kind}</strong><span>{record.recordId} · {new Date(record.updatedAt).toLocaleString()}</span></summary><pre className="output">{JSON.stringify(record.payload, null, 2)}</pre></details>)}</div>
-    <p className="muted compact">Only the configured admin account can view all accounts, saved sets, and synchronized records.</p>
+    <div className="card"><h3>All synced records ({records.length})</h3>{records.map((record) => <details className="admin-set" key={`${record.ownerUsername}-${record.recordId}`}><summary><strong>{record.ownerUsername} · {record.kind}</strong><span>{record.recordId} · {new Date(record.updatedAt).toLocaleString()}</span></summary><pre className="output">{JSON.stringify(record.payload, null, 2)}</pre></details>)}</div>
+    <p className="muted compact">The first account registered for this app is its admin and can view all accounts, saved sets, and synchronized records.</p>
   </section>;
 }
 
 function SettingsView(): React.JSX.Element {
   const [message, setMessage] = useState('');
+  const [sessions, setSessions] = useState<{ id: string; deviceName: string; userAgent: string; ipAddress: string; lastSeenAt: string; current: boolean }[]>([]);
+  useEffect(() => { void fetch('/api/auth/sessions').then(async (response) => { if (!response.ok) throw new Error('Could not load signed-in devices.'); setSessions(await response.json() as typeof sessions); }).catch(() => setSessions([])); }, []);
   const clearLocal = async (): Promise<void> => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('bet-tools-local-v1-' + encodeURIComponent(localStorage.getItem('bet:active-account') ?? 'anonymous'), 1);
@@ -91,7 +95,7 @@ function SettingsView(): React.JSX.Element {
     window.dispatchEvent(new Event('local-history-cleared'));
     setMessage('Local history and drafts were deleted from this device.');
   };
-  return <section className="settings-page"><h2>Settings</h2><div className="card"><h3>Local data</h3>
+  return <section className="settings-page"><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · last active {new Date(session.lastSeenAt).toLocaleString()}</span></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
     <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser.</p>
     <button type="button" onClick={() => void clearLocal().catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : String(reason)))}>Delete local history</button>
     {message && <p className="muted" role="status">{message}</p>}</div></section>;
@@ -151,7 +155,39 @@ function App(): React.JSX.Element {
   });
   const [publicResult, setPublicResult] = useState<SlipResult | null>(null);
   const [publicError, setPublicError] = useState('');
+  const [savedViewId, setSavedViewId] = useState<string | null>(() => {
+    const match = location.pathname.match(/^\/saved\/([^/]+)$/);
+    const id = match?.[1];
+    return id ? decodeURIComponent(id) : null;
+  });
+  const [savedResult, setSavedResult] = useState<SlipResult | null>(null);
+  const [savedError, setSavedError] = useState('');
   const panelRefs = useRef(new Map<TabId, HTMLElement>());
+
+  useEffect(() => {
+    const onPopState = (): void => {
+      const match = location.pathname.match(/^\/saved\/([^/]+)$/);
+      const id = match?.[1];
+      setSavedViewId(id ? decodeURIComponent(id) : null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!savedViewId || !account) return;
+    let active = true; setSavedError(''); setSavedResult(null);
+    void (async () => {
+      try {
+        const local = (await allRecords()).find((record) => record.kind === 'slip-set' && (record.payload as { result?: SlipResult }).result?.id === savedViewId);
+        if (local) { setSavedResult((local.payload as { result: SlipResult }).result); return; }
+        const response = await fetch(`/api/sets/${encodeURIComponent(savedViewId)}`);
+        if (!response.ok) throw new Error(response.status === 404 ? 'Saved slip set not found.' : 'Could not load saved slip set.');
+        setSavedResult(await response.json() as SlipResult);
+      } catch (reason) { if (active) setSavedError(reason instanceof Error ? reason.message : String(reason)); }
+    })();
+    return () => { active = false; };
+  }, [savedViewId, account]);
 
   useEffect(() => {
     const sharedKey = new URLSearchParams(location.search).get('view');
@@ -178,8 +214,9 @@ function App(): React.JSX.Element {
         if (id) {
           try {
             await setStorageScope(id);
-            const profile = JSON.parse(localStorage.getItem('bet:account-profile') ?? 'null') as Account | null;
-            setAccount(profile ?? { id, email: 'Offline account', role: 'USER', admin: false });
+            const stored = JSON.parse(localStorage.getItem('bet:account-profile') ?? 'null') as (Account & { email?: string }) | null;
+            const profile: Account | null = stored ? { id: stored.id, username: stored.username ?? stored.email?.split('@')[0] ?? 'Offline account', role: stored.role, admin: stored.admin } : null;
+            setAccount(profile ?? { id, username: 'Offline account', role: 'USER', admin: false });
           } catch { /* IndexedDB is unavailable; show the account gate instead. */ }
         }
         setReady(true);
@@ -204,14 +241,18 @@ function App(): React.JSX.Element {
     setAccount(null); localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile');
   };
   const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };
+  const openSaved = (result: SlipResult): void => { history.pushState(null, '', `/saved/${encodeURIComponent(result.id)}`); setSavedResult(result); setSavedError(''); setSavedViewId(result.id); };
+  const returnToSlips = (): void => { history.pushState(null, '', '/#slips'); setSelected('slips'); setSavedViewId(null); };
+
 
   if (!ready) return <main className="auth-page"><p className="muted">Loading Bet tools…</p></main>;
   if (new URLSearchParams(location.search).has('view')) return <main className="public-view"><h1>Shared bet slips</h1>{publicError ? <p className="bad">{publicError}</p> : publicResult ? <ResultView result={publicResult} readOnly /> : <p>Loading shared slips…</p>}</main>;
   if (!account) return <AuthGate onAccount={(current) => void signedIn(current)} />;
+  if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} readOnly /> : <p className="muted">Loading saved slips…</p>}</main>;
 
   const visibleTabs = tabs.filter((tab) => tab.id !== 'admin' || account.admin);
   return <>
-    <header className="app-header"><h1>Bet tools</h1><div><span className="account-label">{account.email}</span><button type="button" onClick={() => void logout()}>Sign out</button></div></header>
+    <header className="app-header"><h1>Bet tools</h1><div><span className="account-label">{account.username}</span><button type="button" onClick={() => void logout()}>Sign out</button></div></header>
     <nav className="tabs" aria-label="Bet tools">
       {visibleTabs.map((tab) => <button key={tab.id} className={selected === tab.id ? 'active' : ''}
         aria-current={selected === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>{tab.title}</button>)}
@@ -219,7 +260,7 @@ function App(): React.JSX.Element {
     <main>
       {visibleTabs.map((tab) => <section key={tab.id} hidden={selected !== tab.id}
         ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>
-        {tab.id === 'slips' ? <SlipsView /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'settings' ? <SettingsView /> : tab.id === 'admin' ? <AdminView /> : null}
+        {tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'settings' ? <SettingsView /> : tab.id === 'admin' ? <AdminView /> : null}
       </section>)}
     </main>
   </>;

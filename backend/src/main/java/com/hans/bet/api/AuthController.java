@@ -1,6 +1,7 @@
 package com.hans.bet.api;
 
 import com.hans.bet.storage.UserAccountEntity;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -18,20 +19,25 @@ public class AuthController {
     public AuthController(AuthService auth) { this.auth = auth; }
 
     @PostMapping("/register")
-    public AccountView register(@RequestBody Credentials credentials, HttpServletResponse response) {
-        UserAccountEntity user = auth.register(credentials.email(), credentials.password(), response);
+    public AccountView register(@RequestBody Credentials credentials, HttpServletRequest request, HttpServletResponse response) {
+        UserAccountEntity user = auth.register(credentials.username(), credentials.password(), credentials.bootstrapKey(), request, response);
         return AuthService.view(user);
     }
 
     @PostMapping("/login")
-    public AccountView login(@RequestBody Credentials credentials, HttpServletResponse response) {
-        UserAccountEntity user = auth.authenticate(credentials.email(), credentials.password(), response);
+    public AccountView login(@RequestBody Credentials credentials, HttpServletRequest request, HttpServletResponse response) {
+        UserAccountEntity user = auth.authenticate(credentials.username(), credentials.password(), request, response);
         return AuthService.view(user);
     }
 
     @PostMapping("/refresh")
     public AccountView refresh(HttpServletRequest request, HttpServletResponse response) {
         return AuthService.view(auth.refresh(request, response));
+    }
+
+    @GetMapping("/sessions")
+    public JsonNode sessions(HttpServletRequest request, HttpServletResponse response) {
+        return auth.sessions(request, response);
     }
 
     @PostMapping("/logout")
@@ -47,5 +53,5 @@ public class AuthController {
         return AuthService.view(user);
     }
 
-    public record Credentials(String email, String password) {}
+    public record Credentials(String username, String password, String bootstrapKey) {}
 }

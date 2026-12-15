@@ -170,6 +170,10 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
 .day-group > summary span, .saved-set > summary small { color: var(--muted); font-size: .77rem; }
 .day-slip-sets { padding: 0 8px 8px; }
 .saved-set { background: #fcfbff; }
+.saved-set-link { display: grid; width: 100%; gap: 5px; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 11px 13px; background: transparent; color: var(--text); cursor: pointer; }
+.saved-set-link:hover { background: var(--accent-soft); }
+.saved-set-link small { color: var(--muted); font-size: .77rem; }
+.saved-slip-page { padding: 22px; }
 .saved-set > summary { min-height: 42px; font-size: .83rem; }
 .saved-set .slip-set { margin: 4px 8px 10px; }
 .output { white-space: pre-wrap; overflow-x: auto; background: var(--bg); border-radius: 8px; padding: 10px; margin: 8px 0 0; font-size: .85rem; }

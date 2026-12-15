@@ -227,7 +227,7 @@ function MatchEditor({ match, teams, sports, onChange, onCreateTeam, onRemove }:
   </details>;
 }
 
-export function SlipsView(): JSX.Element {
+export function SlipsView({ onOpenSaved }: { onOpenSaved: (result: SlipResult) => void }): JSX.Element {
   const [matches, setMatches] = useState<MatchInput[]>([]);
   const [teams, setTeams] = useState<TeamInfo[]>([]);
   const [sports, setSports] = useState<SportInfo[]>(DEFAULT_SPORTS);
@@ -440,11 +440,10 @@ export function SlipsView(): JSX.Element {
       <div className="date-filter"><label className="field"><span>From date</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label className="field"><span>To date</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label></div>
       {combinedHistory.length === 0 ? <p className="muted">No saved slip sets in this date range.</p> : <div className="day-groups">{historyByDay.map(([day, records]) => <details className="day-group" key={day}>
         <summary><strong>{day}</strong><span>{records.length} {records.length === 1 ? 'set' : 'sets'}</span></summary>
-        <div className="day-slip-sets">{records.map((record) => <details className="saved-set" key={record.id}>
-          <summary><strong>{new Date(record.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {record.payload.result.slips.length} slips</strong>
-            <small>Viewing key {record.payload.result.viewKey}</small></summary>
-          <ResultView result={record.payload.result} readOnly />
-        </details>)}</div>
+        <div className="day-slip-sets">{records.map((record) => <button type="button" className="saved-set saved-set-link" key={record.id} onClick={() => onOpenSaved(record.payload.result)}>
+          <strong>{new Date(record.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {record.payload.result.slips.length} slips</strong>
+          <small>Open saved set · viewing key {record.payload.result.viewKey}</small>
+        </button>)}</div>
       </details>)}</div>}</>}
     </aside>
   </div>;

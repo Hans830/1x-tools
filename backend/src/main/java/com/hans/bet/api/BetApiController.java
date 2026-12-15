@@ -145,6 +145,14 @@ public class BetApiController {
                 .stream().map(entity -> readJson(entity.getResponseJson())).toList();
     }
 
+    @GetMapping("/sets/{id}")
+    public JsonNode savedSet(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) throws IOException {
+        UserAccountEntity owner = auth.requireAccount(request);
+        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        return readJson(entity.getResponseJson());
+    }
+
     @GetMapping("/catalog/{kind}")
     public JsonNode catalog(@PathVariable String kind, jakarta.servlet.http.HttpServletRequest request) throws IOException {
         if (!List.of("teams", "sports").contains(kind)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog not found.");
@@ -191,7 +199,7 @@ public class BetApiController {
     public List<AdminAccountView> adminAccounts(jakarta.servlet.http.HttpServletRequest request) {
         requireAdmin(request);
         return users.findAllByOrderByCreatedAtDesc().stream()
-                .map(user -> new AdminAccountView(user.getId(), user.getEmail(), user.getRole(), user.getCreatedAt())).toList();
+                .map(user -> new AdminAccountView(user.getId(), user.getUsername(), user.getRole(), user.getCreatedAt())).toList();
     }
 
     @GetMapping("/admin/sets")
@@ -201,7 +209,7 @@ public class BetApiController {
         Instant start = from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant end = to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         return slipSets.findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(start, end).stream()
-                .map(entity -> new AdminSetView(entity.getOwnerId() == null ? "legacy" : users.findById(entity.getOwnerId()).map(UserAccountEntity::getEmail).orElse("unknown"), readJson(entity.getResponseJson())))
+                .map(entity -> new AdminSetView(entity.getOwnerId() == null ? "legacy" : users.findById(entity.getOwnerId()).map(UserAccountEntity::getUsername).orElse("unknown"), readJson(entity.getResponseJson())))
                 .toList();
     }
 
@@ -214,8 +222,8 @@ public class BetApiController {
         return syncRecords.findAllByUpdatedAtGreaterThanEqualAndUpdatedAtLessThanOrderByUpdatedAtDesc(start, end).stream()
                 .map(record -> {
                     String ownerId = record.getClientId().split(":", 2)[0];
-                    String ownerEmail = users.findById(ownerId).map(UserAccountEntity::getEmail).orElse("legacy");
-                    return new AdminRecordView(ownerEmail, record.getRecordId(), record.getKind(), record.getCreatedAt(), record.getUpdatedAt(), readJson(record.getPayload()));
+                    String ownerUsername = users.findById(ownerId).map(UserAccountEntity::getUsername).orElse("legacy");
+                    return new AdminRecordView(ownerUsername, record.getRecordId(), record.getKind(), record.getCreatedAt(), record.getUpdatedAt(), readJson(record.getPayload()));
                 }).toList();
     }
 
@@ -226,9 +234,9 @@ public class BetApiController {
     }
 
     public record LockRequest(boolean locked) {}
-    public record AdminAccountView(String id, String email, String role, Instant createdAt) {}
-    public record AdminSetView(String ownerEmail, JsonNode result) {}
-    public record AdminRecordView(String ownerEmail, String recordId, String kind, Instant createdAt, Instant updatedAt, JsonNode payload) {}
+    public record AdminAccountView(String id, String username, String role, Instant createdAt) {}
+    public record AdminSetView(String ownerUsername, JsonNode result) {}
+    public record AdminRecordView(String ownerUsername, String recordId, String kind, Instant createdAt, Instant updatedAt, JsonNode payload) {}
 
     private JsonNode readJson(String value) {
         try { return mapper.readTree(value); }

@@ -17,10 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class HansAuthClient {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final URI baseUri;
+    private final String appId;
 
-    public HansAuthClient(@Value("${app.hans-auth-base-url:http://hans-auth:8090}") String baseUrl) {
+    public HansAuthClient(@Value("${app.hans-auth-base-url:http://hans-auth:8090}") String baseUrl,
+                         @Value("${app.hans-auth-app-id:1x-tools}") String appId) {
         String normalized = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
         this.baseUri = URI.create(normalized);
+        this.appId = appId;
     }
 
     public Reply post(String path, String json, String cookies) {
@@ -30,6 +33,7 @@ public class HansAuthClient {
                 .header("Content-Type", "application/json")
                 // The app backend validates the browser Origin before forwarding writes.
                 .header("X-Hans-CSRF", "1")
+                .header("X-Auth-App", appId)
                 .POST(HttpRequest.BodyPublishers.ofString(json));
         if (cookies != null && !cookies.isBlank()) request.header("Cookie", cookies);
         return send(request.build());
@@ -40,6 +44,7 @@ public class HansAuthClient {
                 .timeout(Duration.ofSeconds(8))
                 .header("Accept", "application/json")
                 .header("Authorization", "Bearer " + accessToken)
+                .header("X-Auth-App", appId)
                 .GET().build();
         return send(request);
     }

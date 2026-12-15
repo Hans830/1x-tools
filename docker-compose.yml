@@ -12,6 +12,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
@@ -23,6 +24,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   backend:
     build: ./backend
@@ -31,21 +33,26 @@ services:
       DATABASE_USER: bets
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set a unique DATABASE_PASSWORD in .env}
       HANS_AUTH_BASE_URL: ${HANS_AUTH_BASE_URL:-http://hans-auth:8090}
+      HANS_AUTH_APP_ID: ${HANS_AUTH_APP_ID:-1x-tools}
       REDIS_HOST: redis
       REDIS_PORT: 6379
     networks:
       - default
       - hans-auth
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   tailscale:
     image: tailscale/tailscale:stable
     hostname: ${TS_HOSTNAME:-bet-tools}
+    ports:
+      - "127.0.0.1:${BET_FRONTEND_PORT:-3000}:80"
     environment:
-      TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY in .env to a Tailscale auth key}
+      TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY in .env}
       TS_AUTH_ONCE: "true"
       TS_HOSTNAME: ${TS_HOSTNAME:-bet-tools}
       TS_SERVE_CONFIG: /config/serve.json
@@ -59,17 +66,16 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-    depends_on:
-      - backend
     restart: unless-stopped
 
   frontend:
     build: ./bet-frontend
-    ports:
-      - "127.0.0.1:${BET_FRONTEND_PORT:-3000}:80"
+    network_mode: "service:tailscale"
     depends_on:
-      - tailscale
-      - backend
+      tailscale:
+        condition: service_started
+      backend:
+        condition: service_started
     restart: unless-stopped
 
 volumes:
@@ -78,6 +84,7 @@ volumes:
   bet_tailscale_state:
 
 networks:
+  default:
   hans-auth:
     external: true
     name: hans-auth-internal

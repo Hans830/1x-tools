@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -39,21 +40,29 @@ public class AuthService {
         this.mapper = mapper;
     }
 
-    public UserAccountEntity register(String email, String password, HttpServletResponse response) {
-        String normalized = normalizeEmail(email);
+    public UserAccountEntity register(String username, String password, String bootstrapKey, HttpServletRequest request, HttpServletResponse response) {
+        String normalized = normalizeUsername(username);
         validatePassword(password);
-        Reply registration = hansAuth.post("/auth/register", json(Map.of("username", normalized, "password", password)), null);
+        Map<String, String> registrationData = new java.util.HashMap<>();
+        registrationData.put("username", normalized); registrationData.put("password", password);
+        if (bootstrapKey != null && !bootstrapKey.isBlank()) registrationData.put("bootstrap_key", bootstrapKey);
+        Reply registration = hansAuth.post("/auth/register", json(registrationData), null);
         if (registration.status() != 201) throw upstreamError(registration);
         // Hans Auth deliberately separates account creation from sign-in.
-        return authenticate(normalized, password, response);
+        return authenticate(normalized, password, request, response);
     }
 
-    public UserAccountEntity authenticate(String email, String password, HttpServletResponse response) {
-        String normalized = normalizeEmail(email);
+    public UserAccountEntity authenticate(String username, String password, HttpServletRequest request, HttpServletResponse response) {
+        String normalized = normalizeUsername(username);
         if (password == null || password.isBlank() || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Username or password is incorrect.");
         }
-        Reply login = hansAuth.post("/auth/login", json(Map.of("username", normalized, "password", password)), null);
+        String userAgent = request == null ? "" : request.getHeader("User-Agent");
+        String forwardedFor = request == null ? "" : request.getHeader("X-Forwarded-For");
+        String remoteAddress = request == null || request.getRemoteAddr() == null ? "" : request.getRemoteAddr();
+        String clientIp = forwardedFor == null || forwardedFor.isBlank() ? remoteAddress : forwardedFor.split(",")[0].trim();
+        String deviceName = userAgent == null || userAgent.isBlank() ? "Unknown device" : userAgent.substring(0, Math.min(120, userAgent.length()));
+        Reply login = hansAuth.post("/auth/login", json(Map.of("username", normalized, "password", password, "device_name", deviceName, "user_agent", userAgent == null ? "" : userAgent, "ip_address", clientIp)), null);
         if (login.status() != 200) throw upstreamError(login);
         forwardCookies(login, response);
         JsonNode payload = body(login);
@@ -75,6 +84,22 @@ public class AuthService {
         Reply identity = hansAuth.get("/internal/verify", accessToken);
         if (identity.status() != 204) throw upstreamError(identity);
         return localAccount(identity);
+    }
+
+    public JsonNode sessions(HttpServletRequest request, HttpServletResponse response) {
+        String accessToken = bearer(request);
+        Reply result = hansAuth.get("/auth/sessions", accessToken);
+        if (result.status() == 401) {
+            String refreshToken = cookie(request, "hans_auth_refresh");
+            if (refreshToken.isBlank()) throw upstreamError(result);
+            Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
+            if (refreshed.status() != 200) throw upstreamError(refreshed);
+            forwardCookies(refreshed, response);
+            accessToken = body(refreshed).path("access_token").asText("");
+            result = hansAuth.get("/auth/sessions", accessToken);
+        }
+        if (result.status() != 200) throw upstreamError(result);
+        return body(result);
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
@@ -121,15 +146,15 @@ public class AuthService {
 
     private UserAccountEntity localAccount(Reply identity) {
         String subject = identity.userId();
-        String email = normalizeEmail(identity.username());
+        String username = normalizeUsername(identity.username());
         if (subject.isBlank() || identity.role().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned incomplete identity data.");
         }
         UserAccountEntity account = users.findByAuthSubject(subject).orElseGet(() ->
-                users.findByEmailIgnoreCase(email).orElse(null));
+                users.findByUsernameIgnoreCase(username).orElse(null));
         boolean changed = false;
         if (account == null) {
-            account = new UserAccountEntity(UUID.randomUUID().toString(), email, LEGACY_PASSWORD_SENTINEL,
+            account = new UserAccountEntity(UUID.randomUUID().toString(), username, LEGACY_PASSWORD_SENTINEL,
                     appRole(identity.role()), java.time.Instant.now());
             account.setAuthSubject(subject);
             changed = true;
@@ -138,7 +163,7 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This Bet Tools account is linked to a different Hans Auth identity.");
             }
             if (!subject.equals(account.getAuthSubject())) { account.setAuthSubject(subject); changed = true; }
-            if (!email.equals(account.getEmail())) { account.setEmail(email); changed = true; }
+            if (!username.equals(account.getUsername())) { account.setUsername(username); changed = true; }
             if (!appRole(identity.role()).equals(account.getRole())) { account.setRole(appRole(identity.role())); changed = true; }
             if (!LEGACY_PASSWORD_SENTINEL.equals(account.getPasswordHash())) {
                 account.replacePassword(LEGACY_PASSWORD_SENTINEL);
@@ -221,11 +246,11 @@ public class AuthService {
         return "";
     }
 
-    private static String normalizeEmail(String email) {
-        if (email == null || email.length() > 254 || !email.matches("(?i)^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
+    private static String normalizeUsername(String username) {
+        if (username == null || username.length() > 100 || !username.matches("^[A-Za-z0-9_.-]{1,100}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a username with letters, numbers, dots, dashes or underscores.");
         }
-        return email.trim().toLowerCase(Locale.ROOT);
+        return username.trim().toLowerCase(Locale.ROOT);
     }
 
     private static void validatePassword(String password) {
@@ -235,6 +260,6 @@ public class AuthService {
     }
 
     public static AccountView view(UserAccountEntity user) {
-        return new AccountView(user.getId(), user.getEmail(), user.getRole(), "ADMIN".equals(user.getRole()));
+        return new AccountView(user.getId(), user.getUsername(), user.getRole(), "ADMIN".equals(user.getRole()));
     }
 }
