@@ -351,3 +351,34 @@ button.secondary-action { color: var(--accent); border-color: #d3cdf6; backgroun
 .slip-card.bet-placed .slip-header { background:rgba(38,150,82,.08); }
 .flow-toggle:disabled { opacity:.55; cursor:not-allowed; }
 @media (max-width:700px) { .match-selection-tools { align-items:stretch; } .match-selection-tools > * { flex:1 1 auto; } .set-combine-toolbar { top:0; } }
+
+/* Latest slip layout refinements */
+.fullscreen-slip {
+  position: fixed !important; inset: 0; z-index: 9999; width: 100vw !important;
+  height: 100vh; height: 100dvh; max-width: none; margin: 0; padding: 24px;
+  overflow: auto; border-radius: 0; background: var(--bg);
+}
+.fullscreen-exit { position: fixed; top: 12px; right: 16px; z-index: 10001; }
+.formula-input-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.formula-input-wrap input { flex: 1 1 auto; min-width: 0; }
+.calc-preview { flex: 0 0 auto; display: inline-block; margin: 0; white-space: nowrap; }
+.parameter-cards-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 12px; margin: 12px 0; }
+.parameter-card { position: relative; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.parameter-card h4 { margin: 0 0 12px; padding-right: 38px; }
+.parameter-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; align-items: start; }
+.parameter-fields > .field { min-width: 0; margin: 0; }
+.parameter-fields .parameter-summarize { grid-column: 1 / -1; }
+.parameter-remove { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; font-size: 20px; color: #b3263c; }
+.generation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.match-add-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: stretch; gap: 10px; margin: 12px 0 18px; }
+.match-add-tools select { width: auto; min-height: 50px; font-size: 1rem; }
+.match-add-tools .add-match { min-width: 160px; min-height: 50px; }
+.combined-tag { color: #3d4d8c; background: #e8ebff; }
+.collapsed-events strong, .match-odds-tags strong { font-size: .75rem; line-height: 1.15; }
+@media (max-width: 700px) {
+  .parameter-fields { grid-template-columns: 1fr; }
+  .parameter-fields .parameter-summarize { grid-column: auto; }
+  .match-add-tools { grid-template-columns: 1fr; }
+  .match-add-tools select, .match-add-tools .add-match { width: 100%; }
+  .fullscreen-slip { padding: 16px; }
+}

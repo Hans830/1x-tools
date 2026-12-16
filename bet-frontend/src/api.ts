@@ -43,6 +43,11 @@ export interface SlipResult {
   profitPercent: number;
   /** (total stake including bonus - payout) / total stake, expressed as percent. Can be negative on a net gain. */
   lossPercent: number;
+  /** Number and nominal amount of Bonus-mode parameter sets with a positive amount. */
+  bonusParameterCount?: number;
+  totalBonusAmount?: number;
+  /** Number of parent sets represented by this union; absent for a standalone set. */
+  combinedFromCount?: number;
   locked?: boolean;
   /** Full configured match outcomes used later to settle every generated slip. */
   matches?: MatchInput[];

@@ -255,6 +255,8 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   return {
     id: crypto.randomUUID(), viewKey, requestHash, cached: false, createdAt: new Date().toISOString(),
     payout, totalStake, totalNonBonusStake, profit, profitPercent, lossPercent,
+    bonusParameterCount: request.method === 'Bonus' && request.amount > 0 ? 1 : 0,
+    totalBonusAmount: request.method === 'Bonus' && request.amount > 0 ? request.amount : 0,
     matches: request.matches.map((match) => ({ ...match, events: match.events.map((event) => ({ ...event })), outcomeNames: match.outcomeNames ? [...match.outcomeNames] : undefined })),
     profitability: best.arbitrageMultiplier, slips,
   };
