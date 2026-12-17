@@ -1292,7 +1292,7 @@ function MatchEditor({match, teams, sports, onChange, onCreateTeam, onRemove}: {
     const removeOutcome = (index: number): void => {
         const nextNames = names.filter((_, i) => i !== index);
         const assigned = new Map(parseMultipliers(multiplierText, names).map((event) => [event.name, event.multiplier]));
-        update(nextNames, nextNames.map((nextName) => String(assigned.get(nextName) ?? '')).join(','));
+        update(nextNames, nextNames.map((nextName) => String(assigned.get(nextName) ?? '')).join(' '));
     };
     const chooseTeam = (side: 'home' | 'away', team: TeamInfo): void => {
         const next = applyTeamChoice(match, side, team, sports);
