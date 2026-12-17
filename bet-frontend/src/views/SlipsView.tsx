@@ -76,6 +76,14 @@ const NO_MATCH_SCORE = 99;
  * ======================================================================== */
 
 const nowIso = (): string => new Date().toISOString();
+
+function localDate(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 const errorMessage = (e: unknown): string => e instanceof Error ? e.message : String(e);
 const isOlderThan = (iso: string, days: number): boolean => Date.now() - Date.parse(iso) >= days * DAY_MS;
 const newDraftId = (): string => `draft-${crypto.randomUUID()}`;
@@ -945,7 +953,9 @@ function useSlipFullscreen() {
 
 function ResultSummary({result}: { result: SlipResult }): JSX.Element {
     const profitPercent = result.profitPercent ?? (result.totalNonBonusStake > 0 ? result.profit / result.totalNonBonusStake * 100 : 0);
-    const lossPercent = result.lossPercent ?? (result.totalStake > 0 ? (result.totalStake - result.payout) / result.totalStake * 100 : 0);
+    const payoutPercent = result.totalStake > 0
+    ? result.payout / result.totalStake * 100
+    : 0;
     const matchCount = new Set(result.slips.flatMap(s => s.events.map(e => e.match))).size;
     return <div className="card slip-summary">
         <div className="summary-heading">
@@ -958,7 +968,10 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
             <div><span>Stake excluding bonus</span><strong>{money(result.totalNonBonusStake)}</strong></div>
             <div><span>Profit</span><strong>{money(result.profit)}</strong></div>
             <div><span>Profit / stake without bonus</span><strong>{profitPercent.toFixed(2)}%</strong></div>
-            <div><span>Net loss / total stake incl. bonus</span><strong>{lossPercent.toFixed(2)}%</strong></div>
+            <div>
+    <span>Payout / total stake</span>
+    <strong>{payoutPercent.toFixed(2)}%</strong>
+</div>
         </div>
         <div className="summary-grid extra-summary">
             <div><span>Matches</span><strong>{matchCount}</strong></div>
@@ -967,7 +980,6 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
                 <span>Bonus recovered</span>
                 <strong>{(result.profit / (result.totalBonusAmount ?? 1) * 100).toFixed(2)}%</strong>
             </div>}
-            <div><span>Amount staked</span><strong>{money(result.totalStake)}</strong></div>
             {(result.combinedFromCount ?? 1) > 1 &&
                 <div><span>Combined from</span><strong>{result.combinedFromCount} sets</strong></div>}
         </div>
@@ -1046,7 +1058,7 @@ function MatchResultsPopup({slip, result, outcomes, onSelect, onClose}: {
 }): JSX.Element {
     const matches = [...new Set(slip.events.map(e => e.match))];
 
-    return <aside className="stake-calculator">
+    return <aside className="stake-calculator match-results-popup">
         <header>
             <strong>Set match results</strong>
             <button type="button" onClick={onClose}>×</button>
@@ -1705,9 +1717,8 @@ function useSetLibrary(args: {
     const {history, refresh, say, globalOutcomes, editDraft} = args;
     const {remoteHistory, removeRemote} = useRemoteSets();
     const [statusFilter, setStatusFilter] = useState('all');
-    const [createdFrom, setCreatedFrom] = useState('');
-    const [createdTo, setCreatedTo] = useState('');
-    const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
+    const [createdFrom, setCreatedFrom] = useState(() => localDate(new Date()));
+    const [createdTo, setCreatedTo] = useState(() => localDate(new Date()));    const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
     const [shareId, setShareId] = useState<string | null>(null);
     const [modifyTarget, setModifyTarget] = useState<SetRecord | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<SetRecord | null>(null);
@@ -1821,22 +1832,46 @@ function useSetLibrary(args: {
 /* ==========================================================================
  * 18. List-view components
  * ======================================================================== */
+function SetFilters({filters}: {filters: ReturnType<typeof useSetLibrary>['filters']}): JSX.Element {
+    const selectToday = (): void => {
+        const today = localDate(new Date());
+        filters.setCreatedFrom(today);
+        filters.setCreatedTo(today);
+    };
 
-function SetFilters({filters}: { filters: ReturnType<typeof useSetLibrary>['filters'] }): JSX.Element {
+    const selectMonth = (): void => {
+        const now = new Date();
+        const first = new Date(now.getFullYear(), now.getMonth(), 1);
+        const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+        filters.setCreatedFrom(localDate(first));
+        filters.setCreatedTo(localDate(last));
+    };
+
     return <div className="slip-set-filters">
+        <div className="date-filter-shortcuts">
+            <button type="button" onClick={selectToday}>Today</button>
+            <button type="button" onClick={selectMonth}>This month</button>
+        </div>
+
         <label className="field"><span>Status</span>
-            <select value={filters.statusFilter} onChange={e => filters.setStatusFilter(e.target.value)}>
+            <select value={filters.statusFilter}
+                    onChange={e => filters.setStatusFilter(e.target.value)}>
                 <option value="all">All</option>
                 <option value="draft">Drafts</option>
                 <option value="saved">Saved</option>
                 <option value="archived">Archived</option>
             </select>
         </label>
+
         <label className="field"><span>Created from</span>
-            <input type="date" value={filters.createdFrom} onChange={e => filters.setCreatedFrom(e.target.value)}/>
+            <input type="date" value={filters.createdFrom}
+                   onChange={e => filters.setCreatedFrom(e.target.value)}/>
         </label>
+
         <label className="field"><span>Created to</span>
-            <input type="date" value={filters.createdTo} onChange={e => filters.setCreatedTo(e.target.value)}/>
+            <input type="date" value={filters.createdTo}
+                   onChange={e => filters.setCreatedTo(e.target.value)}/>
         </label>
     </div>;
 }

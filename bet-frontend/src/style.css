@@ -2314,3 +2314,15 @@ button.secondary-action {
 .set-list-card:fullscreen .slip-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.match-results-popup {
+    bottom: 80px;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+}
+
+.date-filter-shortcuts {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
