@@ -609,7 +609,10 @@ function useFlowPanel(result: SlipResult, slip: Slip, onChange?: (result: SlipRe
     };
     const recordStake = (): void => {
         if (!multiplierValid || stakeValue === null || stakeValue <= 0) return;
-        patchSlip({flowMultiplier: multiplierValue, flowEntries: [...entries, {multiplier: multiplierValue, amount: cents(stakeValue)}]});
+        patchSlip({
+            flowMultiplier: multiplierValue,
+            flowEntries: [...entries, {multiplier: multiplierValue, amount: cents(stakeValue)}]
+        });
         const nextRemaining = cents(remainingPayout - cents(stakeValue * multiplierValue * bonus));
         setAmount(amountToReach(nextRemaining, multiplierValue, bonus));
     };
@@ -659,10 +662,12 @@ function FlowEntriesList({entries, bonus, editable, onUndo}: {
     editable: boolean;
     onUndo: (index: number) => void;
 }): JSX.Element {
-    return <ol className="flow-entries">{entries.map((entry, index) => <li key={`${index}-${entry.multiplier}-${entry.amount}`}>
+    return <ol className="flow-entries">{entries.map((entry, index) => <li
+        key={`${index}-${entry.multiplier}-${entry.amount}`}>
         <span>{money(entry.amount)} at {formatMultiplier(entry.multiplier)}×{bonus > 1 ? ` · effective ${money(entry.amount * bonus)}` : ''}</span>
         <strong>{money(cents(entry.amount * entry.multiplier * bonus))} payout</strong>
-        {editable && <button type="button" title="Remove this recorded stake" onClick={() => onUndo(index)}>Undo</button>}
+        {editable &&
+            <button type="button" title="Remove this recorded stake" onClick={() => onUndo(index)}>Undo</button>}
     </li>)}</ol>;
 }
 
@@ -675,20 +680,35 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
     const flow = useFlowPanel(result, slip, onChange);
     const {open, minimized, bonus, entries, remainingPayout} = flow;
     return <div className="flow-section">
-        {open && minimized
-            ? <FlowCompactBar slip={slip} entries={entries} remainingPayout={remainingPayout} editable={editable}
-                              onShow={flow.toggle} onDelete={flow.deleteFlow}/>
-            : <button type="button" className={`calculator-open flow-toggle ${open ? 'active' : ''}`}
-                      onClick={flow.toggle} disabled={!editable && !open}
-                      title="Track partial stakes and multiplier changes until this slip reaches its payout">
+        {(entries.length > 0 && !open) || (open && minimized)
+            ? <FlowCompactBar
+                slip={slip}
+                entries={entries}
+                remainingPayout={remainingPayout}
+                editable={editable}
+                onShow={flow.toggle}
+                onDelete={flow.deleteFlow}
+            />
+            : <button
+                type="button"
+                className={`calculator-open flow-toggle ${open ? 'active' : ''}`}
+                onClick={flow.toggle}
+                disabled={!editable && !open}
+            >
                 {!open ? 'Create new flow' : 'Minimize flow'}
-            </button>}
-        {!open && <small className="muted compact">No flow means the default stake was placed.</small>}
+            </button>
+        }
+        {!open && entries.length === 0 &&
+            <small className="muted compact">
+                No flow means the default stake was placed.
+            </small>
+        }
         {open && !minimized && <section className="flow-panel" aria-label={`Payout flow for slip ${slip.index + 1}`}>
             <header>
                 <div>
                     <strong>Enter stake records</strong>
-                    <small>Target payout: {money(slip.payout)}{bonus > 1 ? ` · accumulator ×${bonus.toFixed(2)}` : ''}</small>
+                    <small>Target
+                        payout: {money(slip.payout)}{bonus > 1 ? ` · accumulator ×${bonus.toFixed(2)}` : ''}</small>
                 </div>
                 <button type="button" className="flow-close" onClick={() => flow.setMinimized(true)}
                         aria-label="Minimize flow">−
@@ -719,12 +739,15 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
                 <small>Stake needed at this multiplier: {money(flow.requiredStake)}</small>
             </div>
             {bonus > 1 && <p className="muted compact flow-bonus-note">
-                Each amount entered is multiplied by the {bonus.toFixed(2)} accumulator bonus before calculating its payout contribution.
+                Each amount entered is multiplied by the {bonus.toFixed(2)} accumulator bonus before calculating its
+                payout contribution.
             </p>}
             <button type="button" className="primary flow-record" onClick={flow.recordStake}
-                    disabled={!editable || !flow.multiplierValid || !flow.stakeValid || remainingPayout <= 0}>Record stake
+                    disabled={!editable || !flow.multiplierValid || !flow.stakeValid || remainingPayout <= 0}>Record
+                stake
             </button>
-            {entries.length > 0 && <FlowEntriesList entries={entries} bonus={bonus} editable={editable} onUndo={flow.removeEntry}/>}
+            {entries.length > 0 &&
+                <FlowEntriesList entries={entries} bonus={bonus} editable={editable} onUndo={flow.removeEntry}/>}
         </section>}
     </div>;
 }
@@ -958,7 +981,8 @@ function SlipHeader({slip, position, result, readOnly, onChange, onCalculate}: {
         <div className="slip-multiplier-block">
             <span className="eyebrow">Slip {position + 1}</span>
             <strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
-            {bonus && <small className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
+            {bonus && <small
+                className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
         </div>
         <span className={`settlement-badge ${status.toLowerCase()}`}>{status}</span>
         <button type="button" className="calculator-open" onClick={onCalculate}>Calculate stake</button>
@@ -984,14 +1008,33 @@ function SlipEventsList({events, previousEvents, settled}: {
             <span className={`event-match ${changed}`}>
                 {event.match}{event.bonusMatch && <small className="bonus-match-tag">Bonus match</small>}
             </span>
-            <span className={`event-outcome ${changed}`}>{formatOutcome(event.event)}</span>
+            <div>
+                <span className={`event-outcome ${changed}`}>{formatOutcome(event.event)}</span>
+                <i className={`event-status ${status.toLowerCase()}`}
+                   role="img"
+                   aria-label={status}
+                />
+            </div>
             <strong className="event-price">{formatMultiplier(event.multiplier)}×</strong>
-            <span className={`event-status ${status.toLowerCase()}`}>{status}</span>
+
         </li>;
     })}</ol>;
 }
 
-function SlipCard({slip, position, events, previousEvents, result, readOnly, editable, fullscreen, onEnterFullscreen, onExitFullscreen, onCalculate, onChange}: {
+function SlipCard({
+                      slip,
+                      position,
+                      events,
+                      previousEvents,
+                      result,
+                      readOnly,
+                      editable,
+                      fullscreen,
+                      onEnterFullscreen,
+                      onExitFullscreen,
+                      onCalculate,
+                      onChange
+                  }: {
     slip: Slip;
     position: number;
     events: Slip['events'];
@@ -1005,11 +1048,12 @@ function SlipCard({slip, position, events, previousEvents, result, readOnly, edi
     onCalculate: () => void;
     onChange?: (result: SlipResult) => void;
 }): JSX.Element {
-    return <article className={`card slip-card ${slip.placed ? 'bet-placed' : ''} ${fullscreen ? 'fullscreen-slip' : ''}`}
-                    onDoubleClick={(event) => {
-                        event.stopPropagation();
-                        onEnterFullscreen(event.currentTarget);
-                    }} title="Double-click to open full-screen">
+    return <article
+        className={`card slip-card ${slip.placed ? 'bet-placed' : ''} ${fullscreen ? 'fullscreen-slip' : ''}`}
+        onDoubleClick={(event) => {
+            event.stopPropagation();
+            onEnterFullscreen(event.currentTarget);
+        }} title="Double-click to open full-screen">
         {fullscreen && <button type="button" className="fullscreen-exit" onClick={onExitFullscreen}
                                aria-label="Exit full screen">Exit full screen ✕</button>}
         <SlipHeader slip={slip} position={position} result={result} readOnly={readOnly} onChange={onChange}
@@ -1023,7 +1067,8 @@ function StakeCalculator({calculator}: { calculator: ReturnType<typeof useStakeC
     const {slip, minimized} = calculator;
     if (!slip) return null;
     const {remaining, amountsValid, enteredTotal} = calculator;
-    return <aside className={`stake-calculator ${minimized ? 'minimized' : ''}`} aria-label="Remaining stake calculator">
+    return <aside className={`stake-calculator ${minimized ? 'minimized' : ''}`}
+                  aria-label="Remaining stake calculator">
         {minimized
             ? <button type="button" className="calculator-restore" onClick={() => calculator.setMinimized(false)}>
                 Stake calculator · Slip {slip.index + 1}
@@ -1035,7 +1080,9 @@ function StakeCalculator({calculator}: { calculator: ReturnType<typeof useStakeC
                         <strong>Slip {slip.index + 1} · target {money(slip.stake)}</strong>
                     </div>
                     <div className="calculator-controls">
-                        <button type="button" onClick={() => calculator.setMinimized(true)} aria-label="Minimize calculator">−</button>
+                        <button type="button" onClick={() => calculator.setMinimized(true)}
+                                aria-label="Minimize calculator">−
+                        </button>
                         <button type="button" onClick={calculator.close} aria-label="Close calculator">×</button>
                     </div>
                 </header>
@@ -1092,7 +1139,10 @@ export function ResultView({result, readOnly = false, onChange}: {
  * 13. Match editor
  * ======================================================================== */
 
-function ExpectedProfitBadge({value, as: Tag = 'strong'}: { value: number | null; as?: 'strong' | 'small' }): JSX.Element | null {
+function ExpectedProfitBadge({value, as: Tag = 'strong'}: {
+    value: number | null;
+    as?: 'strong' | 'small'
+}): JSX.Element | null {
     if (value === null) return null;
     return <Tag className={value >= 0 ? 'good' : 'bad'}>{value >= 0 ? '+' : ''}{value.toFixed(2)}%</Tag>;
 }
@@ -1140,7 +1190,8 @@ function OutcomeEditor({names, onRename, onRemove, onAdd}: {
             <h4>Outcomes in multiplier order</h4>
             <button type="button" className="secondary-action compact-action" onClick={onAdd}>+ Add outcome</button>
         </div>
-        <div className="outcome-list">{names.map((name, index) => <div className="outcome-item" key={`outcome-${index}`}>
+        <div className="outcome-list">{names.map((name, index) => <div className="outcome-item"
+                                                                       key={`outcome-${index}`}>
             <span className="outcome-position">{index + 1}</span>
             <input aria-label={`Outcome ${index + 1} name`} type="text" value={name}
                    placeholder="e.g. Away win by 2 goals"
@@ -1150,7 +1201,8 @@ function OutcomeEditor({names, onRename, onRemove, onAdd}: {
             </button>
         </div>)}</div>
         <small className="muted compact">
-            Separate multipliers with spaces (2.3 4.5 5.6) or commas (2.3, 4.5, , 5.6). Each number fills the next outcome;
+            Separate multipliers with spaces (2.3 4.5 5.6) or commas (2.3, 4.5, , 5.6). Each number fills the next
+            outcome;
             an empty comma group skips one. Up to 3 decimal places.
         </small>
     </div>;
@@ -1324,7 +1376,13 @@ function useCatalog(onError: (message: string) => void) {
         if (event) next[name] = event; else delete next[name];
         setGlobalOutcomes(next);
         const ts = nowIso();
-        await putRecord({id: 'global-match-results', kind: 'match-results', createdAt: ts, updatedAt: ts, payload: next});
+        await putRecord({
+            id: 'global-match-results',
+            kind: 'match-results',
+            createdAt: ts,
+            updatedAt: ts,
+            payload: next
+        });
         if (navigator.onLine) void syncNow();
     };
 
@@ -1493,7 +1551,12 @@ function useSlipBuilder(args: {
         if (isOlderThan(saved.result.createdAt, ARCHIVE_AFTER_DAYS)) return;
         const draftId = newDraftId();
         const request = {...saved.request, matches: saved.request.matches ?? saved.result.matches ?? []};
-        const payload: DraftPayload = {result: saved.result, request, extraRequests: saved.extraRequests, replacesId: saved.result.id};
+        const payload: DraftPayload = {
+            result: saved.result,
+            request,
+            extraRequests: saved.extraRequests,
+            replacesId: saved.result.id
+        };
         loadPayload(draftId, payload);
         void writeDraft(draftId, payload);
     };
@@ -1621,7 +1684,10 @@ function useSetLibrary(args: {
         const localId = isDraft ? record.id : `slip-${id}`;
         const local = history.find(h => h.id === localId);
         if (!isDraft && (record.id.startsWith('remote-') || local?.syncedAt)) {
-            const response = await fetch(`/api/sets/${encodeURIComponent(id)}`, {method: 'DELETE', credentials: 'same-origin'});
+            const response = await fetch(`/api/sets/${encodeURIComponent(id)}`, {
+                method: 'DELETE',
+                credentials: 'same-origin'
+            });
             if (!response.ok && response.status !== 404) {
                 throw new Error((await response.text()) || `Could not delete slip set (${response.status}).`);
             }
@@ -1725,10 +1791,12 @@ function GlobalResultsPanel({matches, onSelect}: {
         <div className="settlement-list">{matches.map(([name, data]) =>
             <label className={`field ${data.resultValue ? 'result-decided' : ''}`} key={name}>
                 <span>{name}{!data.resultValue && <small>Open</small>}</span>
-                <select value={[...data.outcomes].find(o => normalizeOutcome(o) === normalizeOutcome(data.resultValue)) ?? ''}
-                        onChange={e => onSelect(name, e.target.value)}>
+                <select
+                    value={[...data.outcomes].find(o => normalizeOutcome(o) === normalizeOutcome(data.resultValue)) ?? ''}
+                    onChange={e => onSelect(name, e.target.value)}>
                     <option value="">Not decided</option>
-                    {[...data.outcomes].map(outcome => <option key={outcome} value={outcome}>{formatOutcome(outcome)}</option>)}
+                    {[...data.outcomes].map(outcome => <option key={outcome}
+                                                               value={outcome}>{formatOutcome(outcome)}</option>)}
                 </select>
             </label>)}
         </div>
@@ -1777,7 +1845,8 @@ function SetCardActions({record, slipResult, archived, shareOpen, library}: {
         {slipResult && <button type="button" className="secondary-action"
                                disabled={!slipResult.slips.some(s => s.placed)}
                                title="Copy one amount per placed bet, including each flow entry"
-                               onClick={() => void library.copyPlacedAmounts(slipResult)}>Copy amounts placed in bets</button>}
+                               onClick={() => void library.copyPlacedAmounts(slipResult)}>Copy amounts placed in
+            bets</button>}
         {isDraft ? <>
             <button className="icon-action" title="Modify draft" aria-label="Modify draft"
                     onClick={() => library.editDraft(record)}>✎
@@ -1861,7 +1930,10 @@ function ConfirmModal({title, message, confirmLabel, danger = false, onCancel, o
 }
 
 function SlipListScreen({library, globalOutcomes, syncStatus, onSelectOutcome, onCreate, onError}: {
-    library: ReturnType<typeof useSetLibrary> & { editDraft: (record: SetRecord) => void; openSaved: (record: SetRecord) => void };
+    library: ReturnType<typeof useSetLibrary> & {
+        editDraft: (record: SetRecord) => void;
+        openSaved: (record: SetRecord) => void
+    };
     globalOutcomes: Record<string, string>;
     syncStatus: SyncStatus;
     onSelectOutcome: (name: string, event: string) => void;
@@ -1946,7 +2018,10 @@ function MatchToolbar({matches, setMatches, onCopy, say}: {
             <button type="button" onClick={() => setShareOpen(v => !v)}>Share matches</button>
             {shareOpen && <div className="share-menu">
                 <button onClick={() => onCopy(encodeMatchToken(matches))}>Copy token</button>
-                <button onClick={() => onCopy(`${location.origin}${location.pathname}?matches=${encodeURIComponent(encodeMatchToken(matches))}#slips`)}>Copy link</button>
+                <button
+                    onClick={() => onCopy(`${location.origin}${location.pathname}?matches=${encodeURIComponent(encodeMatchToken(matches))}#slips`)}>Copy
+                    link
+                </button>
             </div>}
         </div>
         <input value={tokenInput} onChange={e => setTokenInput(e.target.value)} placeholder="Paste match token"/>
@@ -1988,14 +2063,17 @@ function MatchesSection({matches, setMatches, teams, sports, history, onCreateTe
         </div>
         {open && <>
             <MatchToolbar matches={matches} setMatches={setMatches} onCopy={onCopy} say={say}/>
-            <p className="muted compact">Enter multipliers even before choosing teams to preview the payout or loss amount.</p>
+            <p className="muted compact">Enter multipliers even before choosing teams to preview the payout or loss
+                amount.</p>
             {matches.map((m, i) => <MatchEditor key={m.id} match={m} teams={teams} sports={sports}
                                                 onCreateTeam={onCreateTeam}
                                                 onChange={(v) => setMatches(cur => cur.map((x, j) => j === i ? v : x))}
                                                 onRemove={() => setMatches(cur => cur.filter((_, j) => j !== i))}/>)}
             <div className="match-add-tools">
                 <MatchLoader history={history} onLoad={(match) => setMatches(cur => [...cur, match])}/>
-                <button className="secondary-action add-match" onClick={() => setMatches(cur => [...cur, newMatch()])}>＋ Add match</button>
+                <button className="secondary-action add-match" onClick={() => setMatches(cur => [...cur, newMatch()])}>＋
+                    Add match
+                </button>
             </div>
         </>}
     </>;
@@ -2033,13 +2111,15 @@ function ParameterCard({title, params, amountPlaceholder, onChange, onRemove}: {
                 </div>
             </label>
             <label className="field"><span>Matches per slip</span>
-                <input type="number" value={params.eventsPerSlip} onChange={e => onChange({eventsPerSlip: e.target.value})}/>
+                <input type="number" value={params.eventsPerSlip}
+                       onChange={e => onChange({eventsPerSlip: e.target.value})}/>
             </label>
             <label className="field"><span>Minimum multiplier</span>
                 <input type="number" value={params.minimum} onChange={e => onChange({minimum: e.target.value})}/>
             </label>
             <label className="field check parameter-summarize">
-                <input type="checkbox" checked={params.summarize} onChange={e => onChange({summarize: e.target.checked})}/>
+                <input type="checkbox" checked={params.summarize}
+                       onChange={e => onChange({summarize: e.target.checked})}/>
                 <span>Summarize slips</span>
             </label>
         </div>
@@ -2053,7 +2133,8 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
         <div className="parameter-cards-grid">
             <ParameterCard title="Parameter set 1" params={params.primary} amountPlaceholder="100*(1+0.03)"
                            onChange={params.patchPrimary}/>
-            {params.extras.map((extra, i) => <ParameterCard key={extra.id} title={`Parameter set ${i + 2}`} params={extra}
+            {params.extras.map((extra, i) => <ParameterCard key={extra.id} title={`Parameter set ${i + 2}`}
+                                                            params={extra}
                                                             onChange={(patch) => params.patchExtra(i, patch)}
                                                             onRemove={() => params.removeExtra(i)}/>)}
         </div>
@@ -2104,8 +2185,17 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                                 onCopy={(value) => void library.copyShare(value)} say={say}/>
                 <SlipSettingsPanel builder={builder}/>
                 <div className={isError ? 'status bad' : 'status'} role="status">{status}</div>
-                {builder.result && <ResultView result={builder.result}
-                                               onChange={c => void builder.saveChange(c).catch(e => say(String(e), true))}/>}
+                {builder.result && <ResultView
+                    result={{
+                        ...builder.result,
+                        settledEvents: {
+                            ...builder.result.settledEvents,
+                            ...catalog.globalOutcomes
+                        }
+                    }}
+                    onChange={c => void builder.saveChange(c).catch(e => say(String(e), true))}
+                />}
+
             </>}
     </div>;
 }
