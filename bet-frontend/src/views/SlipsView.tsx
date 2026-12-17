@@ -980,7 +980,7 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
     result: SlipResult;
     readOnly: boolean;
     onChange?: (result: SlipResult) => void;
-    onSetResults: () => void;
+    onSetResults?: () => void;
 }): JSX.Element {
     const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : null;
     const status = slipStatus(slip, result.settledEvents);
@@ -997,9 +997,11 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
                 className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
         </div>
         <span className={`settlement-badge ${status.toLowerCase()}`}>{status}</span>
-        <button type="button" className="calculator-open" onClick={onSetResults}>
-            Set match results
-        </button>
+        {onSetResults && (
+            <button type="button" className="calculator-open" onClick={onSetResults}>
+                Set match results
+            </button>
+        )}
         <div className="slip-financials">
             <span>Stake <strong>{money(slip.stake)}</strong>
                 {bonus && <small>{(slip.baseStake ?? slip.stake).toFixed(4)} × {bonus.toFixed(2)}</small>}</span>
@@ -1106,7 +1108,7 @@ function SlipCard({
     onEnterFullscreen: (element: HTMLElement) => void;
     onExitFullscreen: () => void;
     outcomes: Record<string, string>;
-    onSelectOutcome: (name: string, outcome: string) => void;
+    onSelectOutcome?: (name: string, outcome: string) => void;
     onChange?: (result: SlipResult) => void;
 }): JSX.Element {
     const [resultsOpen, setResultsOpen] = useState(false);
@@ -1136,7 +1138,7 @@ function SlipCard({
                 result={result}
                 readOnly={readOnly}
                 onChange={onChange}
-                onSetResults={() => setResultsOpen(true)}
+                onSetResults={onSelectOutcome ? () => setResultsOpen(true) : undefined}
             />
 
             <SlipEventsList
@@ -1152,7 +1154,7 @@ function SlipCard({
                 onChange={onChange}
             />
 
-            {resultsOpen && (
+            {resultsOpen && onSelectOutcome && (
                 <MatchResultsPopup
                     slip={slip}
                     result={result}
@@ -1166,13 +1168,13 @@ function SlipCard({
 }
 
 export function ResultView({
-                               result, readOnly = false, onChange, outcomes, onSelectOutcome
+                               result, readOnly = false, onChange, outcomes = {}, onSelectOutcome
                            }: {
     result: SlipResult;
     readOnly?: boolean;
     onChange?: (result: SlipResult) => void;
-    outcomes: Record<string, string>;
-    onSelectOutcome: (name: string, outcome: string) => void;
+    outcomes?: Record<string, string>;
+    onSelectOutcome?: (name: string, outcome: string) => void;
 }): JSX.Element {
     const fullscreen = useSlipFullscreen();
     const orderedSlips = orderSlips(result);
