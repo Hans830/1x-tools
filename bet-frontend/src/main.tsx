@@ -7,6 +7,7 @@ import type { SlipResult } from './api';
 import { fetchSharedSet, syncNow } from './sync';
 import { allRecords, putRecord, setStorageScope } from './localStore';
 import { cacheDelete } from './cache';
+import { refreshSession, endSession } from './authSession';
 import { mountStake } from './views/stake';
 
 type Account = { id: string; username: string; role: string; admin: boolean; mustChangePassword?: boolean };
@@ -215,12 +216,16 @@ function App(): React.JSX.Element {
         .catch((reason: unknown) => setPublicError(reason instanceof Error ? reason.message : String(reason)));
       setReady(true); return;
     }
-    void fetch('/api/auth/me').then(async (response) => {
+    const started = Date.now();
+    void fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' }).then(async (initial) => {
+      let response = initial;
       if (response.status === 401) {
-        const refreshed=await fetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'});
-        if(refreshed.status===401){localStorage.removeItem('bet:active-account');localStorage.removeItem('bet:account-profile');return null;}
-        if(!refreshed.ok)throw new Error((await refreshed.text())||'Could not refresh your sign-in.');
-        return await refreshed.json() as Account;
+        if (!await refreshSession(started)) {
+          localStorage.removeItem('bet:active-account');
+          localStorage.removeItem('bet:account-profile');
+          return null;
+        }
+        response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
       }
       if (!response.ok) throw new Error('Account service unavailable');
       return await response.json() as Account;
@@ -247,31 +252,67 @@ function App(): React.JSX.Element {
       });
   }, []);
 
-  useEffect(()=>{
-    if(!account)return;
-    let locked=false;
-    const expire=():void=>{if(locked)return;locked=true;setAuthNotice('Your sign-in expired. Please sign in again.');setAccount(null);localStorage.removeItem('bet:active-account');localStorage.removeItem('bet:account-profile');};
-    const onExpired=():void=>expire();window.addEventListener('app-auth-expired',onExpired);
-    const originalFetch=window.fetch.bind(window);
-    const wrapped: typeof window.fetch=async(input,init)=>{
-      const response=await originalFetch(input,init);
-      const raw=typeof input==='string'?input:input instanceof URL?input.href:input.url;
-      const authExempt=/\/api\/auth\/(?:login|register|bootstrap|refresh|logout)(?:\?|$)/.test(raw);
-      if(response.status===401&&raw.includes('/api/')&&!authExempt)window.dispatchEvent(new Event('app-auth-expired'));
-      return response;
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    let locked = false;
+    let lastRefreshAt = Date.now();
+    const expire = () => {
+      if (!active || locked) return;
+      locked = true;
+      setAuthNotice('Your sign-in expired. Please sign in again.');
+      setAccount(null);
+      localStorage.removeItem('bet:active-account');
+      localStorage.removeItem('bet:account-profile');
     };
-    window.fetch=wrapped;
-    let lastRefreshAt=Date.now();
-    const refresh=async():Promise<void>=>{
-      lastRefreshAt=Date.now();
-      try{const response=await originalFetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'});if(response.status===401){expire();return;}if(!response.ok)throw new Error('refresh failed');const current=await response.json() as Account;if(current.id!==account.id){expire();return;}localStorage.setItem('bet:account-profile',JSON.stringify(current));}
-      catch{expire();}
+    const originalFetch = window.fetch;
+    const wrapped: typeof window.fetch = async (input, init) => {
+      const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(raw, location.href);
+      const exempt = /^\/api\/auth\/(?:login|register|bootstrap|refresh|logout)$/.test(url.pathname);
+      if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || exempt) {
+        return originalFetch(input, init);
+      }
+      const started = Date.now();
+      const request = new Request(input, init);
+      const retry = request.clone();
+      const response = await originalFetch(request);
+      if (response.status !== 401) return response;
+      try {
+        if (!await refreshSession(started)) {
+          expire();
+          return response;
+        }
+        return await originalFetch(retry);
+      } catch {
+        // Preserve the local session while the network or auth service is unavailable.
+        return response;
+      }
     };
-    const timer=window.setInterval(()=>void refresh(),5*60*1000);
-    const onVisible=():void=>{if(document.visibilityState==='visible'&&Date.now()-lastRefreshAt>=5*60*1000)void refresh();};
-    document.addEventListener('visibilitychange',onVisible);
-    return()=>{window.clearInterval(timer);window.removeEventListener('app-auth-expired',onExpired);document.removeEventListener('visibilitychange',onVisible);if(window.fetch===wrapped)window.fetch=originalFetch;};
-  },[account?.id]);
+    window.fetch = wrapped;
+    const refresh = async () => {
+      try {
+        if (!await refreshSession(Date.now() - 5 * 60 * 1000)) {
+          expire();
+          return;
+        }
+        lastRefreshAt = Date.now();
+      } catch {
+        // Retry on the next timer or visibility change.
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 5 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastRefreshAt >= 5 * 60 * 1000) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (window.fetch === wrapped) window.fetch = originalFetch;
+    };
+  }, [account?.id]);
 
   useEffect(() => {
     tabs.forEach((tab) => {
@@ -291,7 +332,7 @@ function App(): React.JSX.Element {
     if (navigator.onLine) void syncNow().catch(() => undefined);
   };
   const logout = async (): Promise<void> => {
-    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* clear this browser session even while offline */ }
+    try { await endSession(); } catch { /* clear this browser session even while offline */ }
     setAccount(null); setAuthNotice(''); localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile');
   };
   const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };

@@ -99,7 +99,7 @@ public class AuthService {
         if (refreshToken.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No refresh session.");
         Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
         if (refreshed.status() != 200) {
-            if (refreshed.status() == 401 && response != null) clearCookies(response);
+            // A stale concurrent response must not erase cookies from a successful refresh.
             throw upstreamError(refreshed);
         }
         forwardCookies(refreshed, response);

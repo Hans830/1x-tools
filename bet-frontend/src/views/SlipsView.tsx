@@ -679,6 +679,36 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
 }): JSX.Element {
     const flow = useFlowPanel(result, slip, onChange);
     const {open, minimized, bonus, entries, remainingPayout} = flow;
+    if (!editable) {
+        if (!entries.length) return null;
+
+        return <div className="flow-section">
+            <div className="flow-compact">
+                <button
+                    type="button"
+                    className="calculator-open"
+                    onClick={flow.toggle}
+                >
+                    {open && !minimized ? 'Hide flow' : 'Show flow'}
+                </button>
+
+                <span className="flow-summary-text">
+                Payout {money(slip.payout - remainingPayout)}
+                    {' · '}Stake {money(flowStake(entries))}
+            </span>
+            </div>
+
+            {open && !minimized &&
+                <FlowEntriesList
+                    entries={entries}
+                    bonus={bonus}
+                    editable={false}
+                    onUndo={flow.removeEntry}
+                />
+            }
+        </div>;
+    }
+
     return <div className="flow-section">
         {(entries.length > 0 && !open) || (open && minimized)
             ? <FlowCompactBar
@@ -851,6 +881,12 @@ function TeamPicker({label, value, teams, sports, otherSport, onChange, onChoose
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
         if (event.key !== 'Enter' && event.key !== 'Tab') return;
         if (event.key === 'Enter') event.preventDefault();
+
+        if (open && matches.length > 0) {
+            choose(matches[0]);
+            return;
+        }
+
         submitName();
     };
 
@@ -858,10 +894,10 @@ function TeamPicker({label, value, teams, sports, otherSport, onChange, onChoose
         <span className="team-picker-label">{label}</span>
         <input type="text" value={query} autoComplete="off" role="combobox" aria-expanded={open && matches.length > 0}
                aria-autocomplete="list" placeholder="Search or enter a team" onFocus={() => setOpen(true)}
-               onBlur={() => window.setTimeout(() => {
+               onBlur={() => {
                    setOpen(false);
                    submitName();
-               }, 120)}
+               }}
                onKeyDown={handleKeyDown}
                onChange={(event) => {
                    setQuery(event.target.value);
@@ -1008,7 +1044,7 @@ function SlipEventsList({events, previousEvents, settled}: {
             <span className={`event-match ${changed}`}>
                 {event.match}{event.bonusMatch && <small className="bonus-match-tag">Bonus match</small>}
             </span>
-            <div>
+            <div className="event-outcome-status">
                 <span className={`event-outcome ${changed}`}>{formatOutcome(event.event)}</span>
                 <i className={`event-status ${status.toLowerCase()}`}
                    role="img"

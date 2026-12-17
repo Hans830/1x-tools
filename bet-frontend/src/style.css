@@ -1287,20 +1287,22 @@ button.secondary-action {
     white-space: nowrap;
 }
 
+.event-outcome-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
 
-.event-status.won,
 .settlement-badge.won {
     color: #087c42;
     background: #e6f7ee;
 }
 
-.event-status.lost,
 .settlement-badge.lost {
     color: #a12939;
     background: #fdecef;
 }
 
-.event-status.pending,
 .settlement-badge.pending {
     color: #805c0a;
     background: #fff6d8;
