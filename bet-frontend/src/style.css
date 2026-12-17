@@ -678,7 +678,7 @@ button.secondary-action {
 
 .slip-list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
     gap: 12px;
 }
 
@@ -2229,4 +2229,88 @@ button.secondary-action {
     .fullscreen-slip {
         padding: 16px;
     }
+}
+
+.set-list-card > summary {
+    display: grid;
+    grid-template-columns:
+        100px             /* Combine */
+        155px             /* Slips and matches */
+        90px              /* Status */
+        115px             /* Combined tag */
+        minmax(160px, 1fr) /* Created */
+        minmax(190px, 1fr); /* Payout and stake */
+
+    align-items: center;
+    gap: 10px;
+}
+
+.set-list-card > summary > strong {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: center;
+}
+
+.set-list-card > summary > .status-tag:not(.combined-tag) {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: center;
+    text-align: center;
+}
+
+.set-list-card > summary > .combined-tag {
+    grid-column: 4;
+    grid-row: 1;
+    justify-self: center;
+}
+
+.set-list-card > summary > small:first-of-type {
+    grid-column: 5;
+    grid-row: 1;
+    text-align: center;
+}
+
+.set-list-card > summary > small:nth-of-type(2) {
+    grid-column: 6;
+    grid-row: 1;
+    text-align: left;
+}
+
+@media (max-width: 900px) {
+    .set-list-card > summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
+
+.slip-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+}
+
+.slip-financials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.set-list-card:fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 20px;
+    overflow: auto;
+    border-radius: 0;
+    background: var(--bg);
+}
+
+.set-list-card:fullscreen .slip-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }

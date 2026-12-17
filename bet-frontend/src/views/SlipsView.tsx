@@ -11,7 +11,7 @@ import {
 import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localStore';
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
 import {generateSlipSet, validateMatchInputs} from '../domain';
-import {evaluateAmountList, evaluateMathExpression} from '../math';
+import {evaluateMathExpression} from '../math';
 
 /* ==========================================================================
  * 1. Types & constants
@@ -943,33 +943,6 @@ function useSlipFullscreen() {
     return {fullscreenKey, enter, leave};
 }
 
-function useStakeCalculator(resultId: string) {
-    const [slip, setSlip] = useState<Slip | null>(null);
-    const [input, setInput] = useState('');
-    const [minimized, setMinimized] = useState(false);
-    const storageKey = (target: Slip): string => `bet:stake-calc:${activeAccount()}:${resultId}:${target.index}`;
-
-    const open = (target: Slip): void => {
-        setSlip(target);
-        setInput(localStorage.getItem(storageKey(target)) ?? '');
-        setMinimized(false);
-    };
-    const close = (): void => setSlip(null);
-    const change = (value: string): void => {
-        setInput(value);
-        if (slip) localStorage.setItem(storageKey(slip), value);
-    };
-    const commit = (): void => {
-        if (slip) localStorage.setItem(storageKey(slip), input);
-    };
-
-    const amounts = evaluateAmountList(input);
-    const amountsValid = amounts !== null && amounts.every((value) => value >= 0);
-    const enteredTotal = amountsValid && amounts ? amounts.reduce((sum, value) => sum + value, 0) : 0;
-    const remaining = slip ? slip.stake - enteredTotal : 0;
-    return {slip, input, minimized, setMinimized, open, close, change, commit, amountsValid, enteredTotal, remaining};
-}
-
 function ResultSummary({result}: { result: SlipResult }): JSX.Element {
     const profitPercent = result.profitPercent ?? (result.totalNonBonusStake > 0 ? result.profit / result.totalNonBonusStake * 100 : 0);
     const lossPercent = result.lossPercent ?? (result.totalStake > 0 ? (result.totalStake - result.payout) / result.totalStake * 100 : 0);
@@ -1001,13 +974,13 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
     </div>;
 }
 
-function SlipHeader({slip, position, result, readOnly, onChange, onCalculate}: {
+function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: {
     slip: Slip;
     position: number;
     result: SlipResult;
     readOnly: boolean;
     onChange?: (result: SlipResult) => void;
-    onCalculate: () => void;
+    onSetResults: () => void;
 }): JSX.Element {
     const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : null;
     const status = slipStatus(slip, result.settledEvents);
@@ -1024,7 +997,9 @@ function SlipHeader({slip, position, result, readOnly, onChange, onCalculate}: {
                 className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
         </div>
         <span className={`settlement-badge ${status.toLowerCase()}`}>{status}</span>
-        <button type="button" className="calculator-open" onClick={onCalculate}>Calculate stake</button>
+        <button type="button" className="calculator-open" onClick={onSetResults}>
+            Set match results
+        </button>
         <div className="slip-financials">
             <span>Stake <strong>{money(slip.stake)}</strong>
                 {bonus && <small>{(slip.baseStake ?? slip.stake).toFixed(4)} × {bonus.toFixed(2)}</small>}</span>
@@ -1060,6 +1035,51 @@ function SlipEventsList({events, previousEvents, settled}: {
     })}</ol>;
 }
 
+function MatchResultsPopup({slip, result, outcomes, onSelect, onClose}: {
+    slip: Slip;
+    result: SlipResult;
+    outcomes: Record<string, string>;
+    onSelect: (name: string, outcome: string) => void;
+    onClose: () => void;
+}): JSX.Element {
+    const matches = [...new Set(slip.events.map(e => e.match))];
+
+    return <aside className="stake-calculator">
+        <header>
+            <strong>Set match results</strong>
+            <button type="button" onClick={onClose}>×</button>
+        </header>
+
+        {matches.map(name => {
+            const match = result.matches?.find(
+                m => `${m.home} vs ${m.away}` === name
+            );
+
+            const options = new Set(
+                match ? outcomeNames(match) : []
+            );
+
+            slip.events.filter(e => e.match === name)
+                .forEach(e => options.add(e.event));
+
+            return <label className="field" key={name}>
+                <span>{name}</span>
+                <select
+                    value={outcomes[name] ?? result.settledEvents?.[name] ?? ''}
+                    onChange={e => onSelect(name, e.target.value)}
+                >
+                    <option value="">Not decided</option>
+                    {[...options].map(option =>
+                        <option key={option} value={option}>
+                            {formatOutcome(option)}
+                        </option>
+                    )}
+                </select>
+            </label>;
+        })}
+    </aside>;
+}
+
 function SlipCard({
                       slip,
                       position,
@@ -1071,7 +1091,8 @@ function SlipCard({
                       fullscreen,
                       onEnterFullscreen,
                       onExitFullscreen,
-                      onCalculate,
+                      outcomes,
+                      onSelectOutcome,
                       onChange
                   }: {
     slip: Slip;
@@ -1084,76 +1105,75 @@ function SlipCard({
     fullscreen: boolean;
     onEnterFullscreen: (element: HTMLElement) => void;
     onExitFullscreen: () => void;
-    onCalculate: () => void;
+    outcomes: Record<string, string>;
+    onSelectOutcome: (name: string, outcome: string) => void;
     onChange?: (result: SlipResult) => void;
 }): JSX.Element {
-    return <article
-        className={`card slip-card ${slip.placed ? 'bet-placed' : ''} ${fullscreen ? 'fullscreen-slip' : ''}`}
-        onDoubleClick={(event) => {
-            event.stopPropagation();
-            onEnterFullscreen(event.currentTarget);
-        }} title="Double-click to open full-screen">
-        {fullscreen && <button type="button" className="fullscreen-exit" onClick={onExitFullscreen}
-                               aria-label="Exit full screen">Exit full screen ✕</button>}
-        <SlipHeader slip={slip} position={position} result={result} readOnly={readOnly} onChange={onChange}
-                    onCalculate={onCalculate}/>
-        <SlipEventsList events={events} previousEvents={previousEvents} settled={result.settledEvents}/>
-        <SlipFlowPanel result={result} slip={slip} editable={editable && !slip.placed} onChange={onChange}/>
-    </article>;
+    const [resultsOpen, setResultsOpen] = useState(false);
+
+    return (
+        <article
+            className={`card slip-card ${slip.placed ? 'bet-placed' : ''} ${fullscreen ? 'fullscreen-slip' : ''}`}
+            onDoubleClick={event => {
+                event.stopPropagation();
+                onEnterFullscreen(event.currentTarget);
+            }}
+            title="Double-click to open full-screen"
+        >
+            {fullscreen && (
+                <button
+                    type="button"
+                    className="fullscreen-exit"
+                    onClick={onExitFullscreen}
+                >
+                    Exit full screen ✕
+                </button>
+            )}
+
+            <SlipHeader
+                slip={slip}
+                position={position}
+                result={result}
+                readOnly={readOnly}
+                onChange={onChange}
+                onSetResults={() => setResultsOpen(true)}
+            />
+
+            <SlipEventsList
+                events={events}
+                previousEvents={previousEvents}
+                settled={result.settledEvents}
+            />
+
+            <SlipFlowPanel
+                result={result}
+                slip={slip}
+                editable={editable && !slip.placed}
+                onChange={onChange}
+            />
+
+            {resultsOpen && (
+                <MatchResultsPopup
+                    slip={slip}
+                    result={result}
+                    outcomes={outcomes}
+                    onSelect={onSelectOutcome}
+                    onClose={() => setResultsOpen(false)}
+                />
+            )}
+        </article>
+    );
 }
 
-function StakeCalculator({calculator}: { calculator: ReturnType<typeof useStakeCalculator> }): JSX.Element | null {
-    const {slip, minimized} = calculator;
-    if (!slip) return null;
-    const {remaining, amountsValid, enteredTotal} = calculator;
-    return <aside className={`stake-calculator ${minimized ? 'minimized' : ''}`}
-                  aria-label="Remaining stake calculator">
-        {minimized
-            ? <button type="button" className="calculator-restore" onClick={() => calculator.setMinimized(false)}>
-                Stake calculator · Slip {slip.index + 1}
-            </button>
-            : <>
-                <header>
-                    <div>
-                        <span className="eyebrow">Stake calculator</span>
-                        <strong>Slip {slip.index + 1} · target {money(slip.stake)}</strong>
-                    </div>
-                    <div className="calculator-controls">
-                        <button type="button" onClick={() => calculator.setMinimized(true)}
-                                aria-label="Minimize calculator">−
-                        </button>
-                        <button type="button" onClick={calculator.close} aria-label="Close calculator">×</button>
-                    </div>
-                </header>
-                <label className="field">
-                    <span>Amounts already bet (use formulas; separate amounts with spaces or semicolons)</span>
-                    <div className="formula-input-wrap">
-                        <input inputMode="decimal" value={calculator.input} placeholder="e.g. (10+5.50) 2*3"
-                               onKeyDown={event => {
-                                   if (event.key === 'Enter') {
-                                       event.preventDefault();
-                                       calculator.commit();
-                                       event.currentTarget.blur();
-                                   }
-                               }}
-                               onChange={(event) => calculator.change(event.target.value)}/>
-                        {amountsValid && <small className="calc-preview">= {money(enteredTotal)}</small>}
-                    </div>
-                </label>
-                <div className="calculator-output">
-                    <span>{!amountsValid ? 'Check the entered amounts' : remaining >= 0 ? 'Left to bet' : 'Over target by'}</span>
-                    <output>{amountsValid ? money(Math.abs(remaining)) : '—'}</output>
-                </div>
-            </>}
-    </aside>;
-}
-
-export function ResultView({result, readOnly = false, onChange}: {
+export function ResultView({
+                               result, readOnly = false, onChange, outcomes, onSelectOutcome
+                           }: {
     result: SlipResult;
     readOnly?: boolean;
-    onChange?: (result: SlipResult) => void
+    onChange?: (result: SlipResult) => void;
+    outcomes: Record<string, string>;
+    onSelectOutcome: (name: string, outcome: string) => void;
 }): JSX.Element {
-    const calculator = useStakeCalculator(result.id);
     const fullscreen = useSlipFullscreen();
     const orderedSlips = orderSlips(result);
     const editable = !readOnly && !result.locked && Boolean(onChange);
@@ -1168,9 +1188,9 @@ export function ResultView({result, readOnly = false, onChange}: {
                              fullscreen={fullscreen.fullscreenKey === slipKey}
                              onEnterFullscreen={(element) => fullscreen.enter(element, slipKey)}
                              onExitFullscreen={fullscreen.leave}
-                             onCalculate={() => calculator.open(slip)}/>;
+                             outcomes={outcomes}
+                             onSelectOutcome={onSelectOutcome}/>;
         })}</div>
-        <StakeCalculator calculator={calculator}/>
     </section>;
 }
 
@@ -1412,7 +1432,7 @@ function useCatalog(onError: (message: string) => void) {
 
     const setMatchOutcome = async (name: string, event: string): Promise<void> => {
         const next = {...globalOutcomes};
-        if (event) next[name] = event; else delete next[name];
+        next[name] = event;
         setGlobalOutcomes(next);
         const ts = nowIso();
         await putRecord({
@@ -1914,10 +1934,13 @@ function SetCardActions({record, slipResult, archived, shareOpen, library}: {
     </div>;
 }
 
-function SetListCard({record, globalOutcomes, library}: {
+function SetListCard({
+                         record, globalOutcomes, library, onSelectOutcome
+                     }: {
     record: SetRecord;
     globalOutcomes: Record<string, string>;
     library: ReturnType<typeof useSetLibrary> & { editDraft: (record: SetRecord) => void };
+    onSelectOutcome: (name: string, outcome: string) => void;
 }): JSX.Element {
     const data = record.payload as SavedSlip | DraftPayload;
     const slipResult = data.result;
@@ -1926,9 +1949,18 @@ function SetListCard({record, globalOutcomes, library}: {
     const combinedCount = slipResult?.combinedFromCount ?? data.combinedFromCount ?? 1;
     const display = displayResultFor(record, globalOutcomes);
 
-    return <details className="card set-list-card" onDoubleClick={e => {
-        if (e.detail === 2) void (e.currentTarget as HTMLElement).requestFullscreen?.();
-    }}>
+    return <details className="card set-list-card"
+                    onDoubleClick={e => {
+                        e.stopPropagation();
+
+                        const card = e.currentTarget;
+                        card.open = true;
+
+                        if (!document.fullscreenElement) {
+                            void card.requestFullscreen();
+                        }
+                    }}
+    >
         <summary>
             <label className="set-select-check" onClick={e => e.stopPropagation()}>
                 <input type="checkbox" checked={library.selectedSetIds.includes(record.id)}
@@ -1942,7 +1974,12 @@ function SetListCard({record, globalOutcomes, library}: {
         </summary>
         <SetCardActions record={record} slipResult={slipResult} archived={status === 'archived'}
                         shareOpen={library.shareId === record.id} library={library}/>
-        {display && <ResultView result={display} readOnly/>}
+        {display && <ResultView
+            result={display}
+            readOnly
+            outcomes={globalOutcomes}
+            onSelectOutcome={onSelectOutcome}
+        />}
     </details>;
 }
 
@@ -1997,8 +2034,13 @@ function SlipListScreen({library, globalOutcomes, syncStatus, onSelectOutcome, o
                                                     onClear={() => library.setSelectedSetIds([])}
                                                     onCombine={() => void library.combineSelectedSets()}/>}
         {filteredSets.length
-            ? filteredSets.map(record => <SetListCard key={record.id} record={record} globalOutcomes={globalOutcomes}
-                                                      library={library}/>)
+            ? filteredSets.map(record => <SetListCard
+                key={record.id}
+                record={record}
+                globalOutcomes={globalOutcomes}
+                library={library}
+                onSelectOutcome={onSelectOutcome}
+            />)
             : <p className="muted">No slip sets match these filters.</p>}
         <button type="button" className="slips-fab" title="Create a new slip set" aria-label="Create a new slip set"
                 onClick={onCreate}>＋
@@ -2231,6 +2273,10 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                             ...builder.result.settledEvents,
                             ...catalog.globalOutcomes
                         }
+                    }}
+                    outcomes={catalog.globalOutcomes}
+                    onSelectOutcome={(name, event) => {
+                        void catalog.setMatchOutcome(name, event);
                     }}
                     onChange={c => void builder.saveChange(c).catch(e => say(String(e), true))}
                 />}
