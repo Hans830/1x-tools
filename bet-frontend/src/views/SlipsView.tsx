@@ -676,7 +676,7 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
     slip: Slip;
     editable: boolean;
     onChange?: (result: SlipResult) => void;
-}): JSX.Element {
+}): JSX.Element | null {
     const flow = useFlowPanel(result, slip, onChange);
     const {open, minimized, bonus, entries, remainingPayout} = flow;
     if (!editable) {
@@ -879,11 +879,14 @@ function TeamPicker({label, value, teams, sports, otherSport, onChange, onChoose
         localStorage.setItem(sportPreferenceKey, sport);
     };
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-        if (event.key !== 'Enter' && event.key !== 'Tab') return;
-        if (event.key === 'Enter') event.preventDefault();
+        if (event.key !== 'Enter') return;
 
-        if (open && matches.length > 0) {
-            choose(matches[0]);
+        event.preventDefault();
+
+        const firstMatch = matches[0];
+
+        if (open && firstMatch) {
+            choose(firstMatch);
             return;
         }
 
