@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
-import { FormulaStore, type SavedFormula } from './FormulaStore.ts';
+import { FormulaStore, type SavedFormula } from './FormulaStore';
+import { FormulaHelp } from './FormulaHelp';
 import { compileRanking, type RankingFormula, type ScoreInput } from './FormulaEvaluator.ts';
 
 interface Props {
@@ -20,6 +21,7 @@ function message(error: unknown): string { return error instanceof Error ? error
 export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
   const [formulas, setFormulas] = useState<SavedFormula[]>([]);
   const [editing, setEditing] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [editId, setEditId] = useState<string>();
   const [name, setName] = useState('');
   const [draft, setDraft] = useState<RankingFormula>(initial);
@@ -65,7 +67,27 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
       setStatus(result === null ? 'No score for the current result.' : `Score on current result: ${result}`);
     } catch (error) { setStatus(message(error)); }
   }
+  const tabs = <nav aria-label="Formula sections" className="set-card-actions"
+    style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+    <button type="button" className={!showGuide ? 'primary' : undefined}
+      aria-pressed={!showGuide} onClick={() => setShowGuide(false)}>
+      Formulas
+    </button>
+    <button type="button" className={showGuide ? 'primary' : undefined}
+      aria-pressed={showGuide} onClick={() => setShowGuide(true)}>
+      Formula guide
+    </button>
+  </nav>;
+
+  if (showGuide) {
+    return <section className="card" style={{ marginBottom: 12, padding: 12 }}>
+      {tabs}
+      <FormulaHelp/>
+    </section>;
+  }
+
   return <section className="card" style={{ marginBottom: 12, padding: 12 }}>
+    {tabs}
     <label className="field">
       <span>Best-set criterion</span>
       <select value={selected?.id ?? (value ? '__snapshot__' : '')} onChange={event => {
@@ -93,14 +115,9 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
       <label className="field"><span>Formula</span><textarea rows={6} value={draft.expression} spellCheck={false} maxLength={4096}
         style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'monospace' }}
         onChange={e => { setDraft(current => ({ ...current, expression: e.target.value })); setStatus(''); }}/></label>
-      <details>
-        <summary>Formula reference</summary>
-        <p><code>stake, payout, multiplier, events, profit</code> (slip attributes)</p>
-        <p><code>set.slips, set.count, set.totalStake, set.totalPayout, set.profit</code></p>
-        <p><code>filter(condition), minBy(attribute), maxBy(attribute), nthLargest(attribute, n), nthSmallest(attribute, n), sum(attribute), avg(attribute), count()</code></p>
-        <pre style={{ whiteSpace: 'pre-wrap' }}>{'slip = set.slips.filter(events >= 3).minBy(stake)\nreturn slip.payout - set.totalStake'}</pre>
-        <small>Set payout is the lowest potential slip payout, not the sum. Ranks start at 1.</small>
-      </details>
+      <button type="button" onClick={() => setShowGuide(true)}>
+        Syntax and examples
+      </button>
       <div className="set-card-actions">
         <button type="button" onClick={() => validate(false)}>Validate</button>
         <button type="button" disabled={!sample} onClick={() => validate(true)}>Test on current result</button>
