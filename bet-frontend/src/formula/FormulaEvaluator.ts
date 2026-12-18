@@ -1,4 +1,4 @@
-import { FormulaParser, type Expr } from './FormulaParser.ts';
+import { FormulaParser, type Expr } from './FormulaParser';
 
 export type Direction = 'max' | 'min';
 /** The full versioned scoring definition is a snapshot in each generation request. */

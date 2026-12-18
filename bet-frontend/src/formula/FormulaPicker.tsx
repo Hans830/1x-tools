@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { FormulaStore, type SavedFormula } from './FormulaStore';
 import { FormulaHelp } from './FormulaHelp';
-import { compileRanking, type RankingFormula, type ScoreInput } from './FormulaEvaluator.ts';
+import { compileRanking, type RankingFormula, type ScoreInput } from './FormulaEvaluator';
 
 interface Props {
   value?: RankingFormula;

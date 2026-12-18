@@ -1,4 +1,4 @@
-import { compileRanking, type RankingFormula } from './FormulaEvaluator.ts';
+import { compileRanking, type RankingFormula } from './FormulaEvaluator';
 
 export interface SavedFormula extends RankingFormula { id: string; name: string }
 type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>;
