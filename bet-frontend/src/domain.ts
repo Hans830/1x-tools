@@ -1,4 +1,7 @@
 import type { EventName, MatchInput, SlipRequest, SlipResult } from './api';
+import { compileRanking } from './formula/FormulaEvaluator';
+import { BestSetFinder } from './formula/BestSetFinder';
+
 
 export class MatchEvent {
   readonly mutuallyExclusive = new Set<EventName>();
@@ -198,6 +201,93 @@ function setStakes(set: BettingSet, request: SlipRequest, bonusSlip: BetSlip): v
   for (const slip of set.slips) slip.setStake(payout / slip.multiplier);
 }
 
+interface PreparedCandidate {
+  set: BettingSet;
+  slips: SlipResult['slips'];
+}
+
+function prepareCandidate(
+    candidate: BettingSet,
+    request: SlipRequest,
+    asideEvent: EventInformation | undefined
+): PreparedCandidate {
+
+  const set = request.summarize
+      ? summarizeSlips(candidate, request.minimumMultiplier)
+      : candidate;
+
+  const bonusSlip = request.summarize
+      ? set.slips[0]!
+      : [...set.slips].sort(
+          (a, b) => a.multiplier - b.multiplier
+      )[0]!;
+
+  setStakes(set, request, bonusSlip);
+
+  const slips = set.slips.map((slip, index) => {
+    const accumulatorBonus =
+        slip.events.length >= 3 && !slip.withBonus
+            ? 1.03
+            : 1;
+
+    const baseMultiplier = slip.events.reduce(
+        (value, event) =>
+            Math.floor(value * event.multiplier * 1000) / 1000,
+        1
+    );
+
+    const bonusEvent = slip === bonusSlip
+        ? asideEvent
+        : undefined;
+
+    const finalMultiplier = Math.floor(
+        slip.multiplier * (bonusEvent?.multiplier ?? 1) * 1000
+    ) / 1000;
+
+    return {
+      index,
+      multiplier: finalMultiplier,
+      stake: slip.stake,
+      payout: Math.floor(
+          slip.stake * finalMultiplier * 100
+      ) / 100,
+
+      ...(accumulatorBonus > 1 ? {
+        accumulatorBonus,
+        baseStake: slip.stake / accumulatorBonus,
+        basePayout: Math.floor(
+            slip.stake *
+            baseMultiplier *
+            (bonusEvent?.multiplier ?? 1) * 100
+        ) / 100
+      } : {}),
+
+      events: [
+        ...slip.events.map(event => ({
+          match: event.match.asString(),
+          event: event.event.name,
+          multiplier: event.multiplier
+        })),
+
+        ...(bonusEvent ? [{
+          match: bonusEvent.match.asString(),
+          event: bonusEvent.event.name,
+          multiplier: bonusEvent.multiplier,
+          bonusMatch: true
+        }] : [])
+      ]
+    };
+  });
+
+  slips.sort(
+      (a, b) =>
+          b.events.length - a.events.length ||
+          a.index - b.index
+  );
+
+  return { set, slips };
+}
+
 export function generateSlipSet(request: SlipRequest, requestHash: string): SlipResult {
   if (!Number.isFinite(request.amount) || request.amount <= 0) throw new Error('Amount must be greater than zero.');
   if (!Number.isFinite(request.minimumMultiplier) || request.minimumMultiplier <= 1) throw new Error('Minimum multiplier must be greater than 1.');
@@ -206,33 +296,92 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   const aside = matches.filter((match) => match.setAside);
   const size = request.numberOfEventPerSlip;
   if (!Number.isInteger(size) || size < 1 || size > regular.length) throw new Error('Matches per slip must be between 1 and the number of regular matches.');
-  let best: BettingSet | null = null;
-  for (const subset of SubsetFactory.orderedSubsetsOfSize(regular, size)) {
-    const slips = ArbitrageMixer.createArbitrageSlips(subset);
-    const candidate = new BettingSet(slips, subset, aside);
-    if (best === null || candidate.arbitrageMultiplier > best.arbitrageMultiplier) best = candidate;
-  }
-  if (!best) throw new Error('No betting sets were generated.');
-  if (request.summarize) best = summarizeSlips(best, request.minimumMultiplier);
-  const bonusSlip = request.summarize ? best.slips[0]! : [...best.slips].sort((a, b) => a.multiplier - b.multiplier)[0]!;
-  setStakes(best, request, bonusSlip);
   const asideEvent = request.method === 'Bonus'
-    ? aside.flatMap((match) => match.events).filter((event) => event.multiplier >= request.minimumMultiplier)
-      .sort((a, b) => a.multiplier - b.multiplier)[0]
-    : undefined;
-  const unsortedSlips = best.slips.map((slip, index) => {
-    const accumulatorBonus = slip.events.length >= 3 && !slip.withBonus ? 1.03 : 1;
-    const baseMultiplier = slip.events.reduce((value, event) => Math.floor(value * event.multiplier * 1000) / 1000, 1);
-    const bonusEvent = slip === bonusSlip ? asideEvent : undefined;
-    const finalMultiplier = Math.floor(slip.multiplier * (bonusEvent?.multiplier ?? 1) * 1000) / 1000;
-    return {
-    index, multiplier: finalMultiplier, stake: slip.stake, payout: Math.floor(slip.stake * finalMultiplier * 100) / 100,
-    ...(accumulatorBonus > 1 ? { accumulatorBonus, baseStake: slip.stake / accumulatorBonus,
-      basePayout: Math.floor(slip.stake * baseMultiplier * (bonusEvent?.multiplier ?? 1) * 100) / 100 } : {}),
-    events: [...slip.events.map((event) => ({ match: event.match.asString(), event: event.event.name, multiplier: event.multiplier })),
-      ...(bonusEvent ? [{ match: bonusEvent.match.asString(), event: bonusEvent.event.name, multiplier: bonusEvent.multiplier, bonusMatch: true }] : [])],
-  };
-  });
+      ? aside.flatMap(match => match.events)
+          .filter(event =>
+              event.multiplier >= request.minimumMultiplier
+          )
+          .sort((a, b) => a.multiplier - b.multiplier)[0]
+      : undefined;
+
+  let prepared: PreparedCandidate;
+
+  if (request.rankingFormula) {
+
+    const formula = request.rankingFormula;
+
+    const evaluator = compileRanking(formula);
+
+    const finder = new BestSetFinder<PreparedCandidate>(
+        formula.direction,
+        candidate => evaluator.score(candidate)
+    );
+
+    for (const subset of SubsetFactory.orderedSubsetsOfSize(
+        regular, size
+    )) {
+      const candidate = new BettingSet(
+          ArbitrageMixer.createArbitrageSlips(subset),
+          subset,
+          aside
+      );
+
+      if (
+          request.summarize &&
+          !candidate.slips.some(slip =>
+              slip.events.every(event =>
+                  event.multiplier >= request.minimumMultiplier
+              )
+          )
+      ) {
+        continue;
+      }
+
+      finder.consider(
+          prepareCandidate(candidate, request, asideEvent)
+      );
+    }
+
+    if (!finder.best) {
+      throw new Error(
+          'No generated set can be scored by this ranking formula.'
+      );
+    }
+
+    prepared = finder.best.candidate;
+
+  } else {
+
+    let best: BettingSet | null = null;
+
+    for (const subset of SubsetFactory.orderedSubsetsOfSize(
+        regular, size
+    )) {
+      const candidate = new BettingSet(
+          ArbitrageMixer.createArbitrageSlips(subset),
+          subset,
+          aside
+      );
+
+      if (
+          best === null ||
+          candidate.arbitrageMultiplier > best.arbitrageMultiplier
+      ) {
+        best = candidate;
+      }
+    }
+
+    if (!best) {
+      throw new Error('No betting sets were generated.');
+    }
+
+    prepared = prepareCandidate(best, request, asideEvent);
+  }
+
+  const {
+    set: best,
+    slips: unsortedSlips
+  } = prepared;
   const appearance = new Map<string, number>();
   for (const slip of unsortedSlips) {
     for (const match of new Set(slip.events.map((event) => event.match))) {

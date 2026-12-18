@@ -1,4 +1,5 @@
 import { cacheGet, cacheSet, sha256Hex } from './cache';
+import type { RankingFormula } from './formula/FormulaEvaluator';
 
 export type Method = 'Bonus' | 'Total' | 'payout';
 /** Outcome labels are user-defined; the first three defaults are home win, draw, and away win. */
@@ -26,6 +27,7 @@ export interface SlipRequest {
   minimumMultiplier: number;
   numberOfEventPerSlip: number;
   matches: MatchInput[];
+  rankingFormula?: RankingFormula;
 }
 
 export interface SlipResult {

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState, type JSX, type KeyboardEvent} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent} from 'react';
 import {
     cacheSlipSet,
     findCachedSlipSet,
@@ -12,6 +12,8 @@ import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localSto
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
 import {generateSlipSet, validateMatchInputs} from '../domain';
 import {evaluateMathExpression} from '../math';
+import { FormulaPicker } from '../formula/FormulaPicker';
+import type { RankingFormula } from '../formula/FormulaEvaluator';
 
 /* ==========================================================================
  * 1. Types & constants
@@ -361,35 +363,47 @@ function paramsFromRequest(request: Partial<SlipRequest>): ParamSettings {
 }
 
 /** Lenient conversion used for drafts: invalid amounts become 0. */
-function toLooseRequest(params: ParamSettings, matches: MatchInput[]): SlipRequest {
+function toLooseRequest(
+    params: ParamSettings,
+    matches: MatchInput[],
+    rankingFormula?: RankingFormula
+): SlipRequest {
     return {
         summarize: params.summarize,
         method: params.method,
         amount: Number(evaluateMathExpression(params.amount) ?? 0),
         minimumMultiplier: Number(params.minimum),
         numberOfEventPerSlip: Number(params.eventsPerSlip),
-        matches
+        matches,
+        rankingFormula
     };
 }
 
 /** Strict conversion used for generation: the amount formula must be a positive number. */
-function toStrictRequest(params: ParamSettings, matches: MatchInput[]): SlipRequest {
+function toStrictRequest(
+    params: ParamSettings,
+    matches: MatchInput[],
+    rankingFormula?: RankingFormula
+): SlipRequest {
     const parsed = evaluateMathExpression(params.amount);
     if (parsed === null || parsed <= 0) throw new Error('Every parameter set needs a valid positive amount formula.');
-    return {...toLooseRequest(params, matches), amount: parsed};
+    return {...toLooseRequest(params, matches, rankingFormula), amount: parsed};
 }
 
 function buildDraftPayload(args: {
     primary: ParamSettings;
     extras: ExtraSettings[];
     matches: MatchInput[];
+    rankingFormula?: RankingFormula;
     result?: SlipResult | null;
     replacesId?: string;
 }): DraftPayload {
-    const {primary, extras, matches, result, replacesId} = args;
+    const {primary, extras, matches, rankingFormula, result, replacesId} = args;
     return {
-        request: toLooseRequest(primary, matches),
-        extraRequests: extras.map(extra => toLooseRequest(extra, matches)),
+        request: toLooseRequest(primary, matches, rankingFormula),
+        extraRequests: extras.map(extra =>
+            toLooseRequest(extra, matches, rankingFormula)
+        ),
         ...(result ? {result} : {}),
         ...(replacesId ? {replacesId} : {})
     };
@@ -1572,9 +1586,34 @@ function useSlipBuilder(args: {
     const [replacesId, setReplacesId] = useState<string | undefined>();
     const [creating, setCreating] = useState(false);
 
+    const [rankingFormula, setRankingFormula] =
+        useState<RankingFormula | undefined>();
+
+    const rankingRevision = useRef(0);
+
+    const changeRankingFormula = (formula?: RankingFormula): void => {
+        if (
+            rankingFormula?.version === formula?.version &&
+            rankingFormula?.expression === formula?.expression &&
+            rankingFormula?.direction === formula?.direction
+        ) {
+            return;
+        }
+
+        rankingRevision.current++;
+        setRankingFormula(formula);
+        setResult(null);
+    };
     const draftPayload = useMemo(
-        () => buildDraftPayload({primary: params.primary, extras: params.extras, matches, result, replacesId}),
-        [params.primary, params.extras, matches, result, replacesId]
+        () => buildDraftPayload({
+            primary: params.primary,
+            extras: params.extras,
+            matches,
+            rankingFormula,
+            result,
+            replacesId
+        }),
+        [params.primary, params.extras, matches, rankingFormula, result, replacesId]
     );
 
     useDraftAutosave({enabled: creating && loaded, draftId: activeDraft, payload: draftPayload, history, refresh});
@@ -1585,6 +1624,12 @@ function useSlipBuilder(args: {
         addMatches: (imported) => setMatches(current => [...current, ...imported]),
         startImportedDraft: (imported) => {
             const id = newDraftId();
+            rankingRevision.current++;
+            setRankingFormula(undefined);
+            params.reset();
+            setReplacesId(undefined);
+            setResult(null);
+            setMatches(imported);
             setActiveDraft(id);
             setCreating(true);
             void writeDraft(id, {request: toLooseRequest(DEFAULT_PARAMS, imported)}).then(refresh);
@@ -1593,16 +1638,20 @@ function useSlipBuilder(args: {
     });
 
     const loadPayload = (id: string, payload: DraftPayload): void => {
+        rankingRevision.current++;
         setActiveDraft(id);
         setReplacesId(payload.replacesId);
         setMatches(payload.request.matches ?? []);
         params.load(payload.request, payload.extraRequests);
+        setRankingFormula(payload.request.rankingFormula);
         setResult(payload.result ?? null);
         setCreating(true);
     };
 
     const newDraft = async (): Promise<void> => {
         const id = newDraftId();
+        rankingRevision.current++;
+        setRankingFormula(undefined);
         setActiveDraft(id);
         setReplacesId(undefined);
         setMatches([]);
@@ -1635,40 +1684,65 @@ function useSlipBuilder(args: {
     };
 
     const generate = async (forceNew = false): Promise<void> => {
+        const revision = ++rankingRevision.current;
+
         try {
             const selected = validateSelection(matches);
-            const requests = [params.primary, ...params.extras].map(p => toStrictRequest(p, selected));
+            const requests = [params.primary, ...params.extras].map(p =>
+                toStrictRequest(p, selected, rankingFormula)
+            );
+
             const generated: SlipResult[] = [];
-            for (const request of requests) generated.push(await resolveSlipSet(request, forceNew));
+            for (const request of requests) {
+                generated.push(await resolveSlipSet(request, forceNew));
+                if (revision !== rankingRevision.current) return;
+            }
+
             const merged = generated.length === 1
                 ? generated[0]!
                 : uniteResults(generated, {...requests[0]!, matches: selected});
+
+            if (revision !== rankingRevision.current) return;
             setResult(merged);
+
             const suffix = generated.length > 1 ? ` from ${generated.length} parameter sets` : '';
             say(`Generated ${merged.slips.length} unique slips${suffix}. This set is a draft until you save it.`);
         } catch (e) {
+            if (revision !== rankingRevision.current) return;
             say(errorMessage(e), true);
         }
     };
 
     const generateNew = async (): Promise<void> => {
+        const revision = ++rankingRevision.current;
         if (activeDraft) {
             const existing = history.find(h => h.id === activeDraft);
             await writeDraft(activeDraft, draftPayload, existing?.createdAt);
         }
+        if (revision !== rankingRevision.current) return;
+
         const id = newDraftId();
         setActiveDraft(id);
         setReplacesId(undefined);
         setResult(null);
         setCreating(true);
-        await writeDraft(id, buildDraftPayload({primary: params.primary, extras: params.extras, matches}));
+
+        await writeDraft(id, buildDraftPayload({
+            primary: params.primary,
+            extras: params.extras,
+            matches,
+            rankingFormula
+        }));
         await refresh();
+
+        if (revision !== rankingRevision.current) return;
         await generate(true);
     };
 
     const saveSet = async (): Promise<void> => {
         if (!result || !activeDraft) return;
         if (!window.confirm('Save this slip set to your account?')) return;
+        rankingRevision.current++;
         await writeSlipSet(result, {
             result,
             request: draftPayload.request,
@@ -1689,16 +1763,23 @@ function useSlipBuilder(args: {
         if (!activeDraft) return;
         const record = history.find(h => h.id === activeDraft);
         const data = (record?.payload ?? {}) as DraftPayload;
-        await writeDraft(activeDraft, {...data, result: changed, replacesId}, record?.createdAt);
+        await writeDraft(activeDraft, {
+            ...data,
+            ...draftPayload,
+            result: changed,
+            replacesId
+        }, record?.createdAt);
     };
 
     const leave = (): void => {
+        rankingRevision.current++;
         setCreating(false);
         setResult(null);
     };
 
     return {
         params, matches, setMatches, result, creating, replacesId,
+        rankingFormula, changeRankingFormula,
         newDraft, editDraft, openSaved, generate, generateNew, saveSet, saveChange, leave
     };
 }
@@ -2248,6 +2329,11 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
     const {params, result} = builder;
     return <section className="card generation-card">
         <h3>Slip settings</h3>
+        <FormulaPicker
+            value={builder.rankingFormula}
+            sample={result}
+            onChange={builder.changeRankingFormula}
+        />
         <div className="parameter-cards-grid">
             <ParameterCard title="Parameter set 1" params={params.primary} amountPlaceholder="100*(1+0.03)"
                            onChange={params.patchPrimary}/>
