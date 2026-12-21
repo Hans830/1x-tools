@@ -259,7 +259,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
 
     const finder = new BestSetFinder<PreparedCandidate>(
         formula.direction,
-        candidate => evaluator.score({ ...candidate, matches: request.matches })
+        candidate => evaluator.score({ ...candidate, matches: request.matches, params: request })
     );
 
     for (const subset of SubsetFactory.orderedSubsetsOfSize(

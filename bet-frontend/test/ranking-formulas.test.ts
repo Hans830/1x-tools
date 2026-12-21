@@ -146,3 +146,13 @@ await test('nested event and match predicates, strings and legacy counts', () =>
   assert.equal(new FormulaEvaluator('return set.slips.sum(slip.matches.filter(match.sport == "Football" && match.away.lower().contains("dort")).count())').score(sample),1);
   assert.equal(new FormulaEvaluator('return set.slips.filter(slip.selections.none(event.name == "Draw") && slip.events == 1).count()').score(sample),1);
 });
+
+await test('parameter fields in nested filters and numeric expressions', () => {
+  const params = { method: 'Bonus' as const, amount: 25, minimumMultiplier: 4, numberOfEventPerSlip: 3, summarize: true };
+  const evaluator = new FormulaEvaluator('return set.slips.filter(multiplier >= params.minimumMultiplier && events >= params.numberOfEventPerSlip && params.method == "Bonus" && params.summarize).sum(stake) + params.amount');
+  assert.equal(evaluator.score({ ...input, params }), 85);
+  assert.equal(evaluator.score({ ...input, params: { ...params, minimumMultiplier: 5 } }), 45);
+  assert.equal(evaluator.score(input), null);
+  assert.throws(() => new FormulaEvaluator('return params.unknown'));
+  assert.equal(new FormulaEvaluator('return set.bonusStake').score({ slips: [{ ...input.slips[0]!, bonusSlip: true }] }), 40);
+});

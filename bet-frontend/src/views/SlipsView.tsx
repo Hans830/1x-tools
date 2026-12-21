@@ -2438,7 +2438,7 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
         <h3>Slip settings</h3>
         <FormulaPicker
             value={builder.rankingFormula}
-            sample={result}
+            sample={result ? { ...result, params: params.extras.length || (result.combinedFromCount ?? 1) > 1 || (result.stakePlans?.length ?? 0) > 1 ? undefined : toLooseRequest(params.primary, builder.matches) } : null}
             onChange={builder.changeRankingFormula}
         />
         <div className="parameter-cards-grid">

@@ -1,12 +1,15 @@
-import type { MatchInput } from '../api';
+import type { MatchInput, SlipRequest } from '../api';
 import { FormulaParser, type Expr } from './FormulaParser';
 
 export type Direction = 'max' | 'min';
 /** The full versioned scoring definition is a snapshot in each generation request. */
 export interface RankingFormula { version: 1; direction: Direction; expression: string }
+export type FormulaParams = Pick<SlipRequest, 'method' | 'amount' | 'minimumMultiplier' | 'numberOfEventPerSlip' | 'summarize'>;
 export interface ScoreInput {
+  readonly params?: FormulaParams;
   readonly matches?: readonly MatchInput[];
   readonly slips: readonly {
+    readonly bonusSlip?: boolean;
     readonly stake: number;
     readonly payout: number;
     readonly multiplier: number;
@@ -16,15 +19,15 @@ export interface ScoreInput {
 
 type MatchRow = { name: string; home: string; away: string; id: string; sport: string; startTime: string; setAside: boolean; events: EventRow[] };
 type EventRow = { name: string; multiplier: number; bonusMatch: boolean; match: MatchRow };
-type Slip = { selections: EventRow[]; matches: MatchRow[]; stake: number; payout: number; multiplier: number; events: number; profit: number };
-type SetValue = { slips: Slip[]; totalStake: number; totalPayout: number; payout: number; profit: number; count: number };
-type Kind = 'number' | 'string' | 'boolean' | 'slip' | 'list' | 'set' | 'event' | 'match' | 'eventList' | 'matchList';
-type Value = number | string | boolean | Slip | Slip[] | SetValue | EventRow | MatchRow | (Slip | EventRow | MatchRow)[];
-interface Context { set: SetValue; bindings: Map<string, Value>; row?: Slip; event?: EventRow; match?: MatchRow }
+type Slip = { bonusSlip: boolean; selections: EventRow[]; matches: MatchRow[]; stake: number; payout: number; multiplier: number; events: number; profit: number };
+type SetValue = { bonusStake: number; slips: Slip[]; totalStake: number; totalPayout: number; payout: number; profit: number; count: number };
+type Kind = 'params' | 'number' | 'string' | 'boolean' | 'slip' | 'list' | 'set' | 'event' | 'match' | 'eventList' | 'matchList';
+type Value = FormulaParams | number | string | boolean | Slip | Slip[] | SetValue | EventRow | MatchRow | (Slip | EventRow | MatchRow)[];
+interface Context { params?: FormulaParams; set: SetValue; bindings: Map<string, Value>; row?: Slip; event?: EventRow; match?: MatchRow }
 interface Compiled { type: Kind; run: (context: Context) => Value }
 
 const slipFields = ['stake', 'payout', 'multiplier', 'events', 'profit'] as const;
-const setFields = ['totalStake', 'totalPayout', 'payout', 'profit', 'count'] as const;
+const setFields = ['totalStake', 'totalPayout', 'payout', 'profit', 'count', 'bonusStake'] as const;
 type SlipField = typeof slipFields[number];
 type SetField = typeof setFields[number];
 function isSlipField(name: string): name is SlipField { return (slipFields as readonly string[]).includes(name); }
@@ -43,6 +46,7 @@ function rowContext(context: Context, row: Slip | EventRow | MatchRow, kind: Kin
   if (kind === 'event') return { ...context, event: row as EventRow, match: (row as EventRow).match };
   return { ...context, match: row as MatchRow };
 }
+const paramFields: Record<string, Kind> = { method: 'string', amount: 'number', minimumMultiplier: 'number', numberOfEventPerSlip: 'number', summarize: 'boolean' };
 const eventFields: Record<string, Kind> = { name: 'string', multiplier: 'number', bonusMatch: 'boolean', match: 'match' };
 const matchFields: Record<string, Kind> = { name: 'string', home: 'string', away: 'string', id: 'string', sport: 'string', startTime: 'string', setAside: 'boolean', events: 'eventList' };
 function property(object: Compiled, fields: Record<string, Kind>, name: string): Compiled | undefined {
@@ -96,12 +100,12 @@ export class FormulaEvaluator {
         const stake = finite(s.stake), possiblePayout = finite(s.payout);
         totalStake += stake;
         payout = Math.min(payout, possiblePayout);
-        return { stake, payout: possiblePayout, multiplier: finite(s.multiplier),
+        return { bonusSlip: s.bonusSlip === true, stake, payout: possiblePayout, multiplier: finite(s.multiplier),
           ...selections(s.events, input.matches ?? []), events: s.events.length, profit: finite(possiblePayout - stake) };
       });
-      const set: SetValue = { slips, totalStake: finite(totalStake), totalPayout: payout,
+      const set: SetValue = { bonusStake: finite(slips.reduce((sum, slip) => sum + (slip.bonusSlip ? slip.stake : 0), 0)), slips, totalStake: finite(totalStake), totalPayout: payout,
         payout, profit: finite(payout - totalStake), count: slips.length };
-      const context: Context = { set, bindings: new Map() };
+      const context: Context = { params: input.params, set, bindings: new Map() };
       for (const binding of this.bindings) context.bindings.set(binding.name, binding.expression.run(context));
       return asNumber(this.result.run(context));
     } catch (error) {
@@ -115,6 +119,7 @@ export class FormulaEvaluator {
       case 'string': return { type: 'string', run: () => expr.value };
       case 'number': return { type: 'number', run: () => expr.value };
       case 'name': {
+        if (expr.name === 'params' && !types.has('params')) return { type: 'params', run: c => { if (!c.params) throw new Unavailable('Parameter set unavailable'); return c.params; } };
         if (expr.name === 'set') return { type: 'set', run: c => c.set };
         if (expr.name === 'true' || expr.name === 'false') return { type: 'boolean', run: () => expr.name === 'true' };
         if (scope.includes('event') && expr.name === 'event') return { type: 'event', run: c => c.event! };
@@ -130,6 +135,11 @@ export class FormulaEvaluator {
       }
       case 'member': {
         const object = this.compile(expr.object, types, scope);
+        if (object.type === 'params') {
+          const field = property(object, paramFields, expr.name);
+          if (field) return field;
+        }
+        if (object.type === 'slip' && expr.name === 'bonusSlip') return { type: 'boolean', run: c => (object.run(c) as Slip).bonusSlip };
         if (object.type === 'set') {
           if (expr.name === 'slips') return { type: 'list', run: c => (object.run(c) as SetValue).slips };
           if (isSetField(expr.name)) {

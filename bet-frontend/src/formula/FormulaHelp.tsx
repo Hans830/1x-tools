@@ -139,6 +139,20 @@ export function FormulaHelp(): JSX.Element {
       </p>
     </section>
     <section>
+      <h3>Parameter set attributes</h3>
+      <p>Use <code>params</code> to read the parameter set currently being generated. Each candidate uses its own request values; the amount is the evaluated numeric input.</p>
+      <FieldList fields={[
+        ['params.amount', 'Configured amount (meaning depends on method).'],
+        ['params.method', 'Stake method: "Bonus", "Total", or "payout".'],
+        ['params.minimumMultiplier', 'Configured minimum individual event multiplier.'],
+        ['params.numberOfEventPerSlip', 'Configured number of matches per slip before summarization or appended bonus events.'],
+        ['params.summarize', 'Whether summarization is enabled (boolean).'],
+        ['slip.bonusSlip', 'True for a designated bonus slip.'],
+        ['set.bonusStake', 'Sum of stakes on designated bonus slips; zero if none.'],
+      ]}/>
+      <CodeBlock text={'bonus = set.slips.filter(events >= 3 && slip.selections.all(event.multiplier >= params.minimumMultiplier)).minBy(multiplier)\nreturn set.profit + bonus.stake'}/>
+      <p>Test on current result uses the current primary parameter card for a single displayed set. Parameter-dependent formulas cannot score a combined result in this preview. Existing formulas without parameter references still work.</p>
+    </section><section>
       <h3>Collection functions</h3>
       <p>Start with <code>set.slips</code> or a filtered collection. Selection functions return a slip; filters return another collection; aggregates return a number.</p>
       <dl style={{ display: 'grid', gap: 12, margin: '8px 0' }}>
