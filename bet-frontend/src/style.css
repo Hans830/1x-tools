@@ -2326,3 +2326,11 @@ button.secondary-action {
     gap: 8px;
     align-items: center;
 }
+/* Generated slip editing controls */
+.slip-edit-panel { padding: .65rem; border: 1px solid var(--border, #b8bdc6); border-radius: .5rem; margin: .5rem 0; }
+.slip-edit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .25rem 0; }
+.slip-edit-toolbar span { overflow-wrap: anywhere; }
+.slip-edit-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.slip-edit-fields .field { flex: 1 1 8rem; min-width: 0; }
+.slip-edit-fields input { min-width: 0; width: 100%; }
+.slip-edit-toolbar button { font-size: .8rem; }

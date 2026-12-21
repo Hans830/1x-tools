@@ -41,7 +41,10 @@ export async function updateStatus(): Promise<void> {
 export async function syncNow(): Promise<number> {
   if (running) return 0;
   running = true;
+  const owner = localStorage.getItem('bet:active-account');
+  const scopeChanged = () => localStorage.getItem('bet:active-account') !== owner;
   try {
+    if (!owner) return 0;
     const records = await allRecords();
     const pending = records.filter((record) => !record.syncedAt && syncable(record));
     report(pending.length);
@@ -65,13 +68,15 @@ export async function syncNow(): Promise<number> {
         if (batch.length === 1) throw new Error(`Local record ${batch[0]!.id} is too large to sync.`);
         batch = batch.slice(0, Math.ceil(batch.length / 2));
       }
+      if (scopeChanged()) return acceptedTotal;
       const response = await fetch(`${API}/sync/batches`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, body,
       });
       if (!response.ok) throw new Error((await response.text()) || `Sync failed (${response.status})`);
       const ack = await response.json() as { acceptedIds?: string[] };
       const acceptedIds = ack.acceptedIds ?? batch.map((record) => record.id);
-      await markSynced(acceptedIds, now());
+      if (scopeChanged()) return acceptedTotal;
+      await markSynced(acceptedIds, now(), batch);
       acceptedTotal += acceptedIds.length;
       offset += batch.length;
       lastSyncAt = now();

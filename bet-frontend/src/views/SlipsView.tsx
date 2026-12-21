@@ -11,6 +11,8 @@ import {
 import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localStore';
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
 import {generateSlipSet, validateMatchInputs} from '../domain';
+import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
+
 import {evaluateMathExpression} from '../math';
 import { FormulaPicker } from '../formula/FormulaPicker';
 import type { RankingFormula } from '../formula/FormulaEvaluator';
@@ -220,10 +222,6 @@ function decodeMatchToken(token: string): MatchInput[] {
 
 const eventId = (event: { match: string; event: string }): string => `${event.match}\u001f${event.event}`;
 
-function eventKey(slip: Slip): string {
-    return [...slip.events].map(eventId).sort().join('\u001e');
-}
-
 function accumulatorBonusOf(slip: Slip): number {
     return slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : 1;
 }
@@ -291,34 +289,11 @@ function orderSlips(result: SlipResult): { slip: Slip; position: number; events:
 function withSetMetadata(result: SlipResult, requests: SlipRequest[], combinedFromCount = result.combinedFromCount): SlipResult {
     const bonusRequests = requests.filter((request) => request.method === 'Bonus' && request.amount > 0);
     return {
-        ...result,
+        ...attachLegacyPlan(result, result.originalStakePolicy ?? (requests.length === 1 ? requests[0] : undefined)),
         bonusParameterCount: result.bonusParameterCount ?? bonusRequests.length,
         totalBonusAmount: result.totalBonusAmount ?? bonusRequests.reduce((sum, request) => sum + request.amount, 0),
         ...(combinedFromCount ? {combinedFromCount} : {})
     };
-}
-
-/** Merges slips that share the exact same events, summing their stakes and payouts. */
-function groupSlipsByEvents(results: SlipResult[]): Slip[] {
-    const groups = new Map<string, Slip>();
-    for (const result of results) {
-        for (const slip of result.slips) {
-            const key = eventKey(slip);
-            const current = groups.get(key);
-            if (!current) {
-                groups.set(key, {...slip, flowEntries: [], flowMultiplier: undefined, placed: false});
-                continue;
-            }
-            const baseStake = current.baseStake ?? current.stake;
-            const basePayout = current.basePayout ?? current.payout;
-            current.stake = cents(current.stake + slip.stake);
-            current.payout = cents(current.payout + slip.payout);
-            current.baseStake = cents(baseStake + (slip.baseStake ?? slip.stake));
-            current.basePayout = cents(basePayout + (slip.basePayout ?? slip.payout));
-            current.multiplier = current.stake > 0 ? current.payout / current.stake : 1;
-        }
-    }
-    return [...groups.values()].map((slip, index) => ({...slip, index}));
 }
 
 function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
@@ -327,6 +302,13 @@ function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
     const totalNonBonusStake = sum(item => item.totalNonBonusStake);
     const payout = sum(item => item.payout);
     const profit = sum(item => item.profit);
+    // Keep distinct stake policies and bonus anchors when combining parameter sets.
+    // Previously merging identical tickets erased which parameter set paid for them.
+    const allPlansKnown = results.every(r => r.stakePlans?.length);
+    const stakePlans = results.flatMap((r, i) => (r.stakePlans ?? []).map(p => ({...p, id: `${i}:${p.id}`})));
+    const slips = results.flatMap((r, i) => r.slips.map(s => ({...s,
+        stakePlanId: allPlansKnown ? `${i}:${s.stakePlanId}` : undefined
+    }))).map((s, index) => ({...s, index}));
     return {
         id: crypto.randomUUID(),
         viewKey: crypto.randomUUID(),
@@ -341,7 +323,8 @@ function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
         profitPercent: totalNonBonusStake ? profit / totalNonBonusStake * 100 : 0,
         lossPercent: totalStake ? (totalStake - payout) / totalStake * 100 : 0,
         matches: request.matches,
-        slips: groupSlipsByEvents(results),
+        slips,
+        ...(allPlansKnown ? {stakePlans} : {}),
         bonusParameterCount: results.reduce((total, item) => total + (item.bonusParameterCount ?? 0), 0),
         totalBonusAmount: sum(item => item.totalBonusAmount ?? 0),
         combinedFromCount: results.reduce((total, item) => total + (item.combinedFromCount ?? 1), 0)
@@ -420,7 +403,7 @@ function validateSelection(matches: MatchInput[]): MatchInput[] {
 }
 
 async function resolveSlipSet(request: SlipRequest, forceNew: boolean): Promise<SlipResult> {
-    const hash = await slipRequestHash(request);
+    let hash = await slipRequestHash(request, forceNew ? crypto.randomUUID() : undefined);
     let item: SlipResult | null = null;
     if (!forceNew) {
         try {
@@ -428,12 +411,16 @@ async function resolveSlipSet(request: SlipRequest, forceNew: boolean): Promise<
         } catch { /* generate offline */
         }
     }
+    if (item?.manuallyEdited) {
+        item = null;
+        hash = await slipRequestHash(request, crypto.randomUUID());
+    }
     if (!item) {
         item = generateSlipSet(request, hash);
         cacheSlipSet(hash, item);
     }
     const hasBonus = request.method === 'Bonus' && request.amount > 0;
-    return {...item, bonusParameterCount: hasBonus ? 1 : 0, totalBonusAmount: hasBonus ? request.amount : 0};
+    return {...item, bonusParameterCount: hasBonus ? 1 : 0, totalBonusAmount: hasBonus ? (item.totalBonusAmount ?? request.amount) : 0};
 }
 
 async function writeDraft(id: string, payload: DraftPayload, createdAt?: string): Promise<void> {
@@ -442,6 +429,7 @@ async function writeDraft(id: string, payload: DraftPayload, createdAt?: string)
 }
 
 async function writeSlipSet(result: SlipResult, payload: SavedSlip & { replacesId?: string }): Promise<void> {
+    if (result.manuallyEdited) cacheSlipSet(result.requestHash, result);
     await putRecord({
         id: `slip-${result.id}`,
         kind: 'slip-set',
@@ -989,7 +977,7 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
         </div>
         <div className="summary-grid extra-summary">
             <div><span>Matches</span><strong>{matchCount}</strong></div>
-            <div><span>Bonus slips</span><strong>{result.bonusParameterCount ?? 0}</strong></div>
+            <div><span>Bonus slips</span><strong>{result.stakePlans?.length ? result.slips.filter(s => s.bonusSlip).length : result.bonusParameterCount ?? 0}</strong></div>
             {(result.totalBonusAmount ?? 0) > 0 && <div title="Bonus recovered = profit ÷ total bonus amount × 100">
                 <span>Bonus recovered</span>
                 <strong>{(result.profit / (result.totalBonusAmount ?? 1) * 100).toFixed(2)}%</strong>
@@ -1017,7 +1005,7 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
             <span>Bet placed</span>
         </label>
         <div className="slip-multiplier-block">
-            <span className="eyebrow">Slip {position + 1}</span>
+            <span className="eyebrow">Slip {position + 1}{slip.bonusSlip && <small className="bonus-match-tag">Bonus slip · no accumulator bonus</small>}</span>
             <strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
             {bonus && <small
                 className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
@@ -1108,6 +1096,44 @@ function MatchResultsPopup({slip, result, outcomes, onSelect, onClose}: {
     </aside>;
 }
 
+function SlipEventEditor({slip, result, onEdit, onClose}: {
+    slip: Slip; result: SlipResult;
+    onEdit: (event: SlipEvent, operation: 'add' | 'remove') => void;
+    onClose: () => void;
+}): JSX.Element {
+    const [match, setMatch] = useState('');
+    const [event, setEvent] = useState('');
+    const [odds, setOdds] = useState('');
+    const options = (result.matches ?? []).flatMap(m => m.events.map(e => ({
+        match: `${m.home} vs ${m.away}`, event: e.name, multiplier: e.multiplier
+    }))).filter(e => !slip.events.some(existing => existing.match === e.match));
+    return <div className="slip-edit-panel">
+        <div className="slip-edit-toolbar"><strong>Edit match events</strong><button type="button" onClick={onClose}>Close</button></div>
+        {slip.events.map(e => <div className="slip-edit-toolbar" key={eventId(e)}>
+            <span>{e.match} · {formatOutcome(e.event)}</span>
+            <button type="button" disabled={slip.events.length <= 1} onClick={() => onEdit(e,'remove')}>Remove</button>
+        </div>)}
+        <label className="field"><span>Choose an existing match event</span>
+            <select value="" onChange={e => {
+                const entry = e.target.value === '' ? undefined : options[Number(e.target.value)];
+                if (entry) {setMatch(entry.match); setEvent(entry.event); setOdds(String(entry.multiplier));}
+            }}>
+                <option value="">Select or enter a custom event</option>
+                {options.map((e,i) => <option key={i} value={i}>{e.match} · {formatOutcome(e.event)} · {e.multiplier}×</option>)}
+            </select>
+        </label>
+        <form className="slip-edit-fields" onSubmit={e => {
+            e.preventDefault();
+            onEdit({match:match.trim(), event:event.trim(), multiplier:Number(odds.replace(',','.'))},'add');
+        }}>
+            <label className="field"><span>Match</span><input required value={match} onChange={e => setMatch(e.target.value)} placeholder="Home vs Away"/></label>
+            <label className="field"><span>Outcome</span><input required value={event} onChange={e => setEvent(e.target.value)}/></label>
+            <label className="field"><span>Odds</span><input required inputMode="decimal" value={odds} onChange={e => setOdds(e.target.value)}/></label>
+            <button type="submit">Add event</button>
+        </form>
+    </div>;
+}
+
 function SlipCard({
                       slip,
                       position,
@@ -1121,7 +1147,7 @@ function SlipCard({
                       onExitFullscreen,
                       outcomes,
                       onSelectOutcome,
-                      onChange
+                      onChange, selectedForSummary, onSelectSummary, onBonus, onEditEvent
                   }: {
     slip: Slip;
     position: number;
@@ -1136,7 +1162,12 @@ function SlipCard({
     outcomes: Record<string, string>;
     onSelectOutcome?: (name: string, outcome: string) => void;
     onChange?: (result: SlipResult) => void;
+    selectedForSummary: boolean;
+    onSelectSummary: (checked: boolean) => void;
+    onBonus?: () => void;
+    onEditEvent?: (event: SlipEvent, operation: 'add' | 'remove') => void;
 }): JSX.Element {
+    const [editingEvents, setEditingEvents] = useState(false);
     const [resultsOpen, setResultsOpen] = useState(false);
 
     return (
@@ -1173,7 +1204,15 @@ function SlipCard({
                 settled={result.settledEvents}
             />
 
+            {onBonus && onEditEvent && <div className="slip-edit-toolbar" onDoubleClick={e => e.stopPropagation()}>
+                <label className="field check"><input type="checkbox" checked={selectedForSummary}
+                    disabled={Boolean(slip.bonusSlip)} onChange={e => onSelectSummary(e.target.checked)}/>Summarize</label>
+                <button type="button" onClick={onBonus} disabled={slip.bonusSlip && result.stakePlans?.find(p => p.id === slip.stakePlanId)?.method === 'Bonus'}>{slip.bonusSlip ? (result.stakePlans?.find(p => p.id === slip.stakePlanId)?.method === 'Bonus' ? 'Bonus slip' : 'Remove bonus designation') : 'Set as bonus slip'}</button>
+                <button type="button" onClick={() => setEditingEvents(v => !v)}>{editingEvents ? 'Hide event editor' : 'Edit events'}</button>
+            </div>}
+            {onEditEvent && editingEvents && <SlipEventEditor slip={slip} result={result} onEdit={onEditEvent} onClose={() => setEditingEvents(false)}/>}
             <SlipFlowPanel
+                key={`${slip.index}-${slip.multiplier}-${slip.stake}`}
                 result={result}
                 slip={slip}
                 editable={editable && !slip.placed}
@@ -1194,7 +1233,7 @@ function SlipCard({
 }
 
 export function ResultView({
-                               result, readOnly = false, onChange, outcomes = {}, onSelectOutcome
+                               result: rawResult, readOnly = false, onChange, outcomes = {}, onSelectOutcome
                            }: {
     result: SlipResult;
     readOnly?: boolean;
@@ -1203,11 +1242,51 @@ export function ResultView({
     onSelectOutcome?: (name: string, outcome: string) => void;
 }): JSX.Element {
     const fullscreen = useSlipFullscreen();
+    const result = attachLegacyPlan(rawResult, rawResult.originalStakePolicy);
     const orderedSlips = orderSlips(result);
     const editable = !readOnly && !result.locked && Boolean(onChange);
-
+    const [selected, setSelected] = useState<number[]>([]);
+    const [editError, setEditError] = useState('');
+    const [legacyMethod, setLegacyMethod] = useState<Method>('payout');
+    const [legacyAmount, setLegacyAmount] = useState(String(result.payout));
+    const [legacyMinimum, setLegacyMinimum] = useState('1.01');
+    useEffect(() => {setSelected([]);setEditError('');}, [result.id]);
+    const apply = (change: () => SlipResult) => {
+        try {
+            const changed = change();
+            setEditError('');
+            setSelected([]);
+            onChange?.(changed);
+        } catch (e) {setEditError(errorMessage(e));}
+    };
+    const planReady = Boolean(result.stakePlans?.length);
+    const eligible = result.slips.filter(s => canEditSlip(s) && !s.bonusSlip);
+    const activeSelection = selected.filter(i => eligible.some(s => s.index === i));
     return <section className="slip-set" aria-label="Generated slip set">
         <ResultSummary result={result}/>
+        {editable && <div className="slip-edit-panel">
+            {planReady ? <div className="slip-edit-toolbar">
+                <button type="button" onClick={() => setSelected(eligible.map(s => s.index))}>Select all eligible</button>
+                <button type="button" onClick={() => setSelected([])}>Clear selection</button>
+                <button type="button" className="primary" disabled={activeSelection.length < 2}
+                    onClick={() => apply(() => summarizeSelected(result, activeSelection))}>Summarize selected ({activeSelection.length})</button>
+            </div> : <>
+                <p className="muted">This older set has no recoverable stake policy. Choose a single policy to use for future edits. Existing stakes stay unchanged until you edit them.</p>
+                <div className="slip-edit-fields">
+                    <label className="field"><span>Stake mode</span><select value={legacyMethod} onChange={e => setLegacyMethod(e.target.value as Method)}>
+                        {STAKE_MODES.map(m => <option key={m}>{m}</option>)}</select></label>
+                    <label className="field"><span>Amount</span><input inputMode="decimal" value={legacyAmount} onChange={e => setLegacyAmount(e.target.value)}/></label>
+                    <label className="field"><span>Minimum odds</span><input inputMode="decimal" value={legacyMinimum} onChange={e => setLegacyMinimum(e.target.value)}/></label>
+                    <button type="button" onClick={() => apply(() => {
+                        const next = attachLegacyPlan(result,{method:legacyMethod,amount:Number(legacyAmount),minimumMultiplier:Number(legacyMinimum)},true);
+                        if (!next.stakePlans?.length) throw new Error('Invalid policy or no eligible bonus slip.');
+                        return next;
+                    })}>Set editing policy</button>
+                </div>
+            </>}
+            {editError && <p className="bad" role="alert">{editError}</p>}
+            {result.manuallyEdited && <p className="muted compact">Manually edited: outcome coverage and payout are not guaranteed. Unselected or placed slips retain their existing stakes.</p>}
+        </div>}
         <div className="slip-list">{orderedSlips.map(({slip, position, events}) => {
             const slipKey = `${result.id}-${slip.index}`;
             return <SlipCard key={slipKey} slip={slip} position={position} events={events}
@@ -1217,6 +1296,10 @@ export function ResultView({
                              onEnterFullscreen={(element) => fullscreen.enter(element, slipKey)}
                              onExitFullscreen={fullscreen.leave}
                              outcomes={outcomes}
+                             selectedForSummary={activeSelection.includes(slip.index)}
+                             onSelectSummary={checked => setSelected(old => checked ? [...old, slip.index] : old.filter(i => i !== slip.index))}
+                             onBonus={editable && planReady && canEditSlip(slip) ? () => apply(() => markBonusSlip(result,slip.index)) : undefined}
+                             onEditEvent={editable && planReady && canEditSlip(slip) ? (event,operation) => apply(() => changeSlipEvent(result,slip.index,event,operation)) : undefined}
                              onSelectOutcome={onSelectOutcome}/>;
         })}</div>
     </section>;
@@ -1644,7 +1727,7 @@ function useSlipBuilder(args: {
         setMatches(payload.request.matches ?? []);
         params.load(payload.request, payload.extraRequests);
         setRankingFormula(payload.request.rankingFormula);
-        setResult(payload.result ?? null);
+        setResult(payload.result ? attachLegacyPlan(payload.result, payload.extraRequests?.length ? undefined : payload.request) : null);
         setCreating(true);
     };
 
@@ -1706,7 +1789,7 @@ function useSlipBuilder(args: {
             setResult(merged);
 
             const suffix = generated.length > 1 ? ` from ${generated.length} parameter sets` : '';
-            say(`Generated ${merged.slips.length} unique slips${suffix}. This set is a draft until you save it.`);
+            say(`Generated ${merged.slips.length} slips${suffix}. This set is a draft until you save it.`);
         } catch (e) {
             if (revision !== rankingRevision.current) return;
             say(errorMessage(e), true);

@@ -94,14 +94,20 @@ export async function deleteRecord(id: string): Promise<void> {
   await transaction('readwrite', (store) => store.delete(id));
 }
 
-export async function markSynced(ids: string[], syncedAt: string): Promise<void> {
-  const records = await allRecords();
-  const set = new Set(ids);
+export async function markSynced(ids: string[], syncedAt: string, sent: readonly LocalRecord[]): Promise<void> {
+  const versions = new Map(sent.map(r => [r.id, r.updatedAt]));
   const database = await db();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
-    records.filter((r) => set.has(r.id)).forEach((r) => store.put({ ...r, syncedAt }));
+    for (const id of ids) {
+      const current = store.get(id);
+      current.onsuccess = () => {
+        const record = current.result as LocalRecord | undefined;
+        // An edit written while the batch was in flight must remain queued.
+        if (record && versions.get(id) === record.updatedAt) store.put({ ...record, syncedAt });
+      };
+    }
     tx.oncomplete = () => { database.close(); resolve(); };
     tx.onerror = () => { database.close(); reject(tx.error ?? new Error('Could not mark sync complete')); };
   });

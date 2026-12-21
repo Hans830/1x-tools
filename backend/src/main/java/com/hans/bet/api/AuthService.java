@@ -24,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AuthService {
     public static final String ACCOUNT_ATTRIBUTE = "bet.account";
+    public static final String ERROR_HEADER = "X-Bet-Error";
+    public static final String EXPECTED_ACCOUNT_HEADER = "X-Bet-Account";
     private static final String LEGACY_PASSWORD_SENTINEL = "!hans-auth-managed!";
 
     private final UserAccountRepository users;
@@ -97,17 +99,39 @@ public class AuthService {
     public UserAccountEntity refresh(HttpServletRequest request, HttpServletResponse response) {
         String refreshToken = cookie(request, "hans_auth_refresh");
         if (refreshToken.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No refresh session.");
-        Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), null);
+        Reply refreshed = hansAuth.post("/auth/refresh", json(Map.of("refresh_token", refreshToken)), "hans_auth_refresh=" + refreshToken);
         if (refreshed.status() != 200) {
             // A stale concurrent response must not erase cookies from a successful refresh.
             throw upstreamError(refreshed);
         }
+        // Preserve the newly rotated cookie even if the follow-up verification is temporarily unavailable.
         forwardCookies(refreshed, response);
         String accessToken = body(refreshed).path("access_token").asText("");
         if (accessToken.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Hans Auth returned no access token.");
         Reply identity = hansAuth.get("/internal/verify", accessToken);
         if (identity.status() != 204) throw upstreamError(identity);
-        return localAccount(identity);
+        UserAccountEntity account = localAccount(identity);
+        ensureExpectedAccount(request, response, account);
+        return account;
+    }
+
+    /** The browser serializes calls to this route across requests and tabs.
+     * Verify first: another request may already have renewed the cookie.
+     */
+    public UserAccountEntity currentAccount(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        UserAccountEntity account = accountFor(request, response);
+        if (account == null) return refresh(request, response);
+        ensureExpectedAccount(request, response, account);
+        return account;
+    }
+
+    private static void ensureExpectedAccount(HttpServletRequest request, HttpServletResponse response, UserAccountEntity account) {
+        String expected = request.getHeader(EXPECTED_ACCOUNT_HEADER);
+        if (expected != null && !expected.isBlank() && !expected.equals(account.getId())) {
+            if (response != null) response.setHeader(ERROR_HEADER, "SESSION_CHANGED");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account changed. Sign in again.");
+        }
     }
 
     public JsonNode sessions(HttpServletRequest request, HttpServletResponse response) {
@@ -141,7 +165,15 @@ public class AuthService {
 
     public UserAccountEntity requireAccount(HttpServletRequest request, HttpServletResponse response) {
         UserAccountEntity account = accountFor(request, response);
-        if (account == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+        if (account == null) {
+            if (response != null) {
+                // No controller action or mutation has run yet: safe for one retry.
+                response.setHeader(ERROR_HEADER, "SESSION_RENEW_REQUIRED");
+                response.setHeader("Cache-Control", "no-store");
+            }
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session verification required.");
+        }
+        ensureExpectedAccount(request, response, account);
         request.setAttribute(ACCOUNT_ATTRIBUTE, account);
         return account;
     }
@@ -221,7 +253,7 @@ public class AuthService {
     private static void forwardCookies(Reply reply, HttpServletResponse response) {
         if (response == null) return;
         for (String cookie : reply.setCookies()) {
-            // The refresh cookie must be sent to /api routes too, because those routes perform silent refresh.
+            // Both the verification and renewal routes need access to the refresh cookie.
             String rewritten = cookie.replaceAll("(?i)(;\\s*Path=)/auth(?=;|$)", "$1/");
             response.addHeader("Set-Cookie", rewritten);
         }

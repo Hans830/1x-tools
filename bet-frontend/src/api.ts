@@ -30,6 +30,14 @@ export interface SlipRequest {
   rankingFormula?: RankingFormula;
 }
 
+/** Original stake-setting policy; one per generated parameter set. */
+export interface StakePlan {
+  id: string;
+  method: Method;
+  amount: number;
+  minimumMultiplier: number;
+}
+
 export interface SlipResult {
   id: string;
   viewKey: string;
@@ -51,6 +59,10 @@ export interface SlipResult {
   /** Number of parent sets represented by this union; absent for a standalone set. */
   combinedFromCount?: number;
   locked?: boolean;
+  stakePlans?: StakePlan[];
+  originalStakePolicy?: Pick<StakePlan, 'method' | 'amount' | 'minimumMultiplier'>;
+  manuallyEdited?: boolean;
+
   /** Full configured match outcomes used later to settle every generated slip. */
   matches?: MatchInput[];
   /** The outcome selected as having occurred for each match name. */
@@ -61,6 +73,9 @@ export interface SlipResult {
     stake: number;
     payout: number;
     placed?: boolean;
+    /** A bonus ticket never receives the accumulator bonus, even without an aside event. */
+    bonusSlip?: boolean;
+    stakePlanId?: string;
     accumulatorBonus?: number;
     baseStake?: number;
     basePayout?: number;
@@ -82,8 +97,8 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-export async function slipRequestHash(request: SlipRequest): Promise<string> {
-  return sha256Hex(canonical(request));
+export async function slipRequestHash(request: SlipRequest, nonce?: string): Promise<string> {
+  return sha256Hex(canonical({ generationVersion: 2, request, nonce }));
 }
 
 export async function findCachedSlipSet(hash: string): Promise<{ result: SlipResult | null; storedOnServer: boolean }> {

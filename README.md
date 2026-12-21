@@ -1,5 +1,7 @@
 # Bet tools: account-based local-first slip builder
 
+**Upgrade:** See [UPDATE-NOTES.md](UPDATE-NOTES.md) for the slip editing and session renewal changes, upgrade commands, assumptions, and verification.
+
 The frontend is a React + TypeScript app. Match and slip generation run in the browser. Spring Boot stores account-scoped records in PostgreSQL and caches lookups in Redis. Match drafts stay on the device; generated sets and catalogs sync in compressed batches every minute.
 
 ## Connect to Hans Auth and start the full stack

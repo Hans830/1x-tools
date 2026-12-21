@@ -6,10 +6,10 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="bet-backend" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel>
+      <module name="bet-backend" target="21" />
       <module name="Betting" target="21" />
     </bytecodeTargetLevel>
   </component>

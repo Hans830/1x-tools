@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -51,7 +50,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public AccountView refresh(HttpServletRequest request, HttpServletResponse response) {
-        return AuthService.view(auth.refresh(request, response));
+        return AuthService.view(auth.currentAccount(request, response));
     }
 
     @GetMapping("/sessions")
@@ -73,9 +72,7 @@ public class AuthController {
 
     @GetMapping("/me")
     public AccountView me(HttpServletRequest request, HttpServletResponse response) {
-        UserAccountEntity user = auth.accountFor(request, response);
-        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No active account.");
-        return AuthService.view(user);
+        return AuthService.view(auth.currentAccount(request, response));
     }
 
     public record Credentials(String username, String password, String bootstrapKey) {}
