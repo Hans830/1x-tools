@@ -1,5 +1,6 @@
 import type { SlipResult, SlipRequest, StakePlan, MatchInput } from './api';
 import { summarizeEventRows } from './summarize';
+import { compileRanking } from './formula/FormulaEvaluator';
 
 type Slip = SlipResult['slips'][number];
 export type SlipEvent = Slip['events'][number];
@@ -105,12 +106,13 @@ export function refreshEditedTotals(result: SlipResult, slips: Slip[], matches =
     return n + (group.length ? Math.min(...group.map(s => s.payout)) : 0);
   },0));
   const profit = round2(payout - totalNonBonusStake);
-  return { ...result, slips, matches, manuallyEdited: true, cached: false,
+  return refreshFilterOutput({ ...result, slips, matches, manuallyEdited: true, cached: false,
     totalStake, totalNonBonusStake, payout, profit,
     profitability: totalStake ? payout / totalStake : 0,
     profitPercent: totalNonBonusStake ? profit / totalNonBonusStake * 100 : 0,
     lossPercent: totalStake ? (totalStake - payout) / totalStake * 100 : 0,
-    bonusParameterCount: bonusPlans.length, totalBonusAmount };
+    bonusParameterCount: bonusPlans.length, totalBonusAmount }
+  );
 }
 
 function columnsFor(matches: MatchInput[] | undefined) {
@@ -184,4 +186,22 @@ export function changeSlipEvent(result: SlipResult, index: number, event: SlipEv
     (s.index === index || (plan.method === 'Bonus' && slip.bonusSlip))).map(s => s.index));
   slips = restakeGroup(slips,plan,affected);
   return refreshEditedTotals(result,slips);
+}
+
+export function refreshFilterOutput(result: SlipResult): SlipResult {
+    const output = result.filterOutput;
+
+    if (!output?.formula) return result;
+
+    return {
+        ...result,
+        filterOutput: {
+            ...output,
+            amount: compileRanking(output.formula).score({
+                slips: result.slips,
+                matches: result.matches,
+                params: output.params
+            })
+        }
+    };
 }

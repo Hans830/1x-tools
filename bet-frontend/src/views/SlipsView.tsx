@@ -424,6 +424,14 @@ async function resolveSlipSet(request: SlipRequest, forceNew: boolean): Promise<
             ...item,
             filterOutput: {
                 name: request.rankingFormula.name ?? 'Custom formula',
+                formula: request.rankingFormula,
+                params: {
+                    amount: request.amount,
+                    method: request.method,
+                    minimumMultiplier: request.minimumMultiplier,
+                    numberOfEventPerSlip: request.numberOfEventPerSlip,
+                    summarize: request.summarize
+                },
                 amount: compileRanking(request.rankingFormula).score({
                     ...item,
                     matches: request.matches,
