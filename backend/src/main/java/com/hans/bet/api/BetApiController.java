@@ -142,7 +142,7 @@ public class BetApiController {
         Instant start = from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant end = to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         return slipSets.findAllByOwnerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(owner.getId(), start, end)
-                .stream().map(entity -> readJson(entity.getResponseJson())).toList();
+                .stream().map(this::editableResult).toList();
     }
 
     @GetMapping("/sets/{id}")
@@ -150,7 +150,23 @@ public class BetApiController {
         UserAccountEntity owner = auth.requireAccount(request);
         SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
-        return readJson(entity.getResponseJson());
+        return editableResult(entity);
+    }
+
+    private JsonNode editableResult(SlipSetEntity entity) {
+        JsonNode result = readJson(entity.getResponseJson());
+        if (result instanceof com.fasterxml.jackson.databind.node.ObjectNode object &&
+                !result.has("stakePlans") && result.path("combinedFromCount").asInt(1) <= 1) {
+            JsonNode original = readJson(entity.getRequestJson());
+            if (original.hasNonNull("method") && original.hasNonNull("amount") && original.hasNonNull("minimumMultiplier")) {
+                var policy = mapper.createObjectNode();
+                policy.set("method", original.get("method"));
+                policy.set("amount", original.get("amount"));
+                policy.set("minimumMultiplier", original.get("minimumMultiplier"));
+                object.set("originalStakePolicy", policy);
+            }
+        }
+        return result;
     }
 
     @DeleteMapping("/sets/{id}")

@@ -3,6 +3,7 @@ package com.hans.bet.api;
 import com.hans.bet.storage.UserAccountRepository;
 import com.hans.bet.storage.UserSessionRepository;
 import java.net.URI;
+import java.util.Set;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,7 +41,8 @@ public class AuthConfiguration implements WebMvcConfigurer {
                 String method = request.getMethod();
                 boolean mutation = !method.equals("GET") && !method.equals("HEAD") && !method.equals("OPTIONS");
                 if (mutation) verifySameOrigin(request);
-                if (request.getRequestURI().startsWith("/api/auth/")) return true;
+                if (Set.of("/api/auth/login", "/api/auth/register", "/api/auth/bootstrap",
+                        "/api/auth/refresh", "/api/auth/logout", "/api/auth/me").contains(request.getRequestURI())) return true;
                 auth.requireAccount(request, response);
                 return true;
             }

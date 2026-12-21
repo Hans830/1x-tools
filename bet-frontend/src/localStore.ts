@@ -94,21 +94,53 @@ export async function deleteRecord(id: string): Promise<void> {
   await transaction('readwrite', (store) => store.delete(id));
 }
 
-export async function markSynced(records: LocalRecord[], syncedAt: string): Promise<void> {
-  const database = await db();
-  await new Promise<void>((resolve, reject) => {
-    const tx = database.transaction(STORE, 'readwrite');
-    const store = tx.objectStore(STORE);
-    for (const sent of records) {
-      const request = store.get(sent.id);
-      request.onsuccess = () => {
-        const current = request.result as LocalRecord | undefined;
-        if (current && current.updatedAt === sent.updatedAt && JSON.stringify(current.payload) === JSON.stringify(sent.payload)) store.put({ ...current, syncedAt });
-      };
-    }
-    tx.oncomplete = () => { database.close(); resolve(); };
-    tx.onerror = () => { database.close(); reject(tx.error ?? new Error('Could not mark sync complete')); };
-  });
+export async function markSynced(
+    ids: string[],
+    syncedAt: string,
+    sent: readonly LocalRecord[]
+): Promise<void> {
+    const versions = new Map(sent.map(r => [r.id, r]));
+    const database = await db();
+
+    await new Promise<void>((resolve, reject) => {
+        const tx = database.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+
+        for (const id of ids) {
+            const previous = versions.get(id);
+            if (!previous) continue;
+
+            const request = store.get(id);
+
+            request.onsuccess = () => {
+                const current = request.result as LocalRecord | undefined;
+
+                if (
+                    current &&
+                    current.updatedAt === previous.updatedAt &&
+                    JSON.stringify(current.payload) ===
+                    JSON.stringify(previous.payload)
+                ) {
+                    store.put({ ...current, syncedAt });
+                }
+            };
+        }
+
+        tx.oncomplete = () => {
+            database.close();
+            resolve();
+        };
+
+        tx.onerror = () => {
+            database.close();
+            reject(tx.error ?? new Error('Could not mark sync complete'));
+        };
+
+        tx.onabort = () => {
+            database.close();
+            reject(tx.error ?? new Error('Sync transaction aborted'));
+        };
+    });
 }
 
 export async function pruneRecords(): Promise<number> {

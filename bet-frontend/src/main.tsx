@@ -3,14 +3,16 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import { mountProfit } from './views/profit';
 import { DEFAULT_SPORTS, ResultView, SlipsView, type SportInfo } from './views/SlipsView';
-import type { SlipResult } from './api';
+import { cacheSlipSet, type SlipResult } from './api';
 import { fetchSharedSet, syncNow } from './sync';
 import { allRecords, putRecord, setStorageScope } from './localStore';
 import { cacheDelete } from './cache';
-import { refreshSession, endSession } from './authSession';
+import { authSession, type Account } from './authSession';
+import { attachLegacyPlan } from './slipEdits';
 import { mountStake } from './views/stake';
 
-type Account = { id: string; username: string; role: string; admin: boolean; mustChangePassword?: boolean };
+const session = authSession!;
+window.fetch = session.fetch;
 type TabId = 'slips' | 'tools' | 'sports' | 'admin' | 'settings';
 const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] = [
   { id: 'slips', title: 'Slips' },
@@ -31,7 +33,7 @@ function AuthGate({ onAccount, notice }: { onAccount: (account: Account) => void
     try {
       const path = mode === 'admin-setup' ? 'bootstrap' : mode === 'user-signup' ? 'register' : 'login';
       const body = mode === 'admin-setup' ? '{}' : JSON.stringify({ username, password });
-      const response = await fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const response = await session.locked(() => fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }));
       if (!response.ok) throw new Error((await response.text()) || 'Sign in failed.');
       onAccount(await response.json() as Account);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
@@ -184,6 +186,18 @@ function App(): React.JSX.Element {
   const stakeRef = useRef<HTMLDivElement>(null);
   const profitRef = useRef<HTMLDivElement>(null);
 
+  const clearLocalSession = (notice = '') => {
+    session.clear();
+    setAccount(null);
+    setAuthNotice(notice);
+    localStorage.removeItem('bet:active-account');
+    localStorage.removeItem('bet:account-profile');
+  };
+  const activateAccount = (current: Account) => {
+    session.bind(current.id, () => clearLocalSession('Your sign-in expired or changed. Please sign in again.'));
+    setAccount(current);
+  };
+
   useEffect(() => {
     const onPopState = (): void => {
       const match = location.pathname.match(/^\/saved\/([^/]+)$/);
@@ -200,10 +214,15 @@ function App(): React.JSX.Element {
     void (async () => {
       try {
         const local = (await allRecords()).find((record) => record.kind === 'slip-set' && (record.payload as { result?: SlipResult }).result?.id === savedViewId);
-        if (local) { setSavedResult((local.payload as { result: SlipResult }).result); return; }
+        if (local) {
+          const payload = local.payload as {result: SlipResult; request?: Parameters<typeof attachLegacyPlan>[1]; extraRequests?: unknown[]};
+          if (active) setSavedResult(attachLegacyPlan(payload.result, payload.extraRequests?.length ? undefined : payload.request));
+          return;
+        }
         const response = await fetch(`/api/sets/${encodeURIComponent(savedViewId)}`);
         if (!response.ok) throw new Error(response.status === 404 ? 'Saved slip set not found.' : 'Could not load saved slip set.');
-        setSavedResult(await response.json() as SlipResult);
+        const loaded = await response.json() as SlipResult;
+        if (active) setSavedResult(attachLegacyPlan(loaded, loaded.originalStakePolicy));
       } catch (reason) { if (active) setSavedError(reason instanceof Error ? reason.message : String(reason)); }
     })();
     return () => { active = false; };
@@ -216,26 +235,16 @@ function App(): React.JSX.Element {
         .catch((reason: unknown) => setPublicError(reason instanceof Error ? reason.message : String(reason)));
       setReady(true); return;
     }
-    const started = Date.now();
-    void fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' }).then(async (initial) => {
-      let response = initial;
-      if (response.status === 401) {
-        if (!await refreshSession(started)) {
-          localStorage.removeItem('bet:active-account');
-          localStorage.removeItem('bet:account-profile');
-          return null;
-        }
-        response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
-      }
-      if (!response.ok) throw new Error('Account service unavailable');
-      return await response.json() as Account;
+    void session.current(localStorage.getItem('bet:active-account') ?? '').then(current => {
+      if (!current) clearLocalSession();
+      return current;
     })
       .then(async (current) => {
         if (current) {
           await setStorageScope(current.id);
           localStorage.setItem('bet:active-account', current.id);
           localStorage.setItem('bet:account-profile', JSON.stringify(current));
-          setAccount(current);
+          activateAccount(current);
         }
         setReady(true);
       }).catch(async () => {
@@ -245,7 +254,7 @@ function App(): React.JSX.Element {
             await setStorageScope(id);
             const stored = JSON.parse(localStorage.getItem('bet:account-profile') ?? 'null') as (Account & { email?: string }) | null;
             const profile: Account | null = stored ? { id: stored.id, username: stored.username ?? stored.email?.split('@')[0] ?? 'Offline account', role: stored.role, admin: stored.admin } : null;
-            setAccount(profile ?? { id, username: 'Offline account', role: 'USER', admin: false });
+            activateAccount(profile ?? { id, username: 'Offline account', role: 'USER', admin: false });
           } catch { /* IndexedDB is unavailable; show the account gate instead. */ }
         }
         setReady(true);
@@ -254,63 +263,15 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!account) return;
-    let active = true;
-    let locked = false;
-    let lastRefreshAt = Date.now();
-    const expire = () => {
-      if (!active || locked) return;
-      locked = true;
-      setAuthNotice('Your sign-in expired. Please sign in again.');
-      setAccount(null);
-      localStorage.removeItem('bet:active-account');
-      localStorage.removeItem('bet:account-profile');
-    };
-    const originalFetch = window.fetch;
-    const wrapped: typeof window.fetch = async (input, init) => {
-      const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      const url = new URL(raw, location.href);
-      const exempt = /^\/api\/auth\/(?:login|register|bootstrap|refresh|logout)$/.test(url.pathname);
-      if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || exempt) {
-        return originalFetch(input, init);
-      }
-      const started = Date.now();
-      const request = new Request(input, init);
-      const retry = request.clone();
-      const response = await originalFetch(request);
-      if (response.status !== 401) return response;
-      try {
-        if (!await refreshSession(started)) {
-          expire();
-          return response;
-        }
-        return await originalFetch(retry);
-      } catch {
-        // Preserve the local session while the network or auth service is unavailable.
-        return response;
-      }
-    };
-    window.fetch = wrapped;
-    const refresh = async () => {
-      try {
-        if (!await refreshSession(Date.now() - 5 * 60 * 1000)) {
-          expire();
-          return;
-        }
-        lastRefreshAt = Date.now();
-      } catch {
-        // Retry on the next timer or visibility change.
-      }
-    };
-    const timer = window.setInterval(() => void refresh(), 5 * 60 * 1000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastRefreshAt >= 5 * 60 * 1000) void refresh();
-    };
+    const check = () => { void session.check(account.id).catch(() => undefined); };
+    const timer = window.setInterval(check, 5 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', check);
     return () => {
-      active = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
-      if (window.fetch === wrapped) window.fetch = originalFetch;
+      window.removeEventListener('online', check);
     };
   }, [account?.id]);
 
@@ -327,13 +288,13 @@ function App(): React.JSX.Element {
     await setStorageScope(current.id);
     localStorage.setItem('bet:active-account', current.id);
     localStorage.setItem('bet:account-profile', JSON.stringify(current));
-    setAccount(current);
+    activateAccount(current);
     setAuthNotice('');
     if (navigator.onLine) void syncNow().catch(() => undefined);
   };
   const logout = async (): Promise<void> => {
-    try { await endSession(); } catch { /* clear this browser session even while offline */ }
-    setAccount(null); setAuthNotice(''); localStorage.removeItem('bet:active-account'); localStorage.removeItem('bet:account-profile');
+    try { await session.logout(); } catch { /* clear this browser session even while offline */ }
+    clearLocalSession();
   };
   const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };
   const openSaved = (result: SlipResult): void => { history.pushState(null, '', `/saved/${encodeURIComponent(result.id)}`); setSavedResult(result); setSavedError(''); setSavedViewId(result.id); };
@@ -341,12 +302,13 @@ function App(): React.JSX.Element {
   const saveOpenedResultChange = async (changed: SlipResult): Promise<void> => {
     const previous = savedResult;
     setSavedResult(changed);
+    if (changed.manuallyEdited) cacheSlipSet(changed.requestHash, changed);
     const records = await allRecords();
     const local = records.find((record) => record.id === `slip-${changed.id}` && record.kind === 'slip-set');
     if (local) {
       await putRecord({ ...local, updatedAt: new Date().toISOString(), syncedAt: undefined,
         payload: { ...(local.payload as { request?: unknown }), result: changed } });
-      if (navigator.onLine) await syncNow();
+      if (navigator.onLine) await syncNow().catch(() => undefined); // local write remains queued
       return;
     }
     const locking = previous?.locked !== changed.locked;

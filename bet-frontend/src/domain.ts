@@ -1,6 +1,7 @@
 import type { EventName, MatchInput, SlipRequest, SlipResult } from './api';
 import { compileRanking } from './formula/FormulaEvaluator';
 import { BestSetFinder } from './formula/BestSetFinder';
+import { summarizeEventRows } from './summarize';
 
 
 export class MatchEvent {
@@ -43,14 +44,14 @@ export class BetSlip {
     if (events.length === 0) throw new Error('A bet slip needs at least one event.');
   }
   get multiplier(): number {
-    const products = this.events.reduce((value, event) => Math.floor(value * event.multiplier * 1000) / 1000, 1);
-    return Math.floor(products * (this.events.length >= 3 && !this.withBonus ? 1.03 : 1) * 1000) / 1000;
+    const products = [...this.events].sort((a,b) => a.match.asString().localeCompare(b.match.asString()) || a.event.name.localeCompare(b.event.name)).reduce((value, event) => Math.floor(value * event.multiplier * 1000 + 1e-8) / 1000, 1);
+    return Math.floor(products * (this.events.length >= 3 && !this.withBonus ? 1.03 : 1) * 1000 + 1e-8) / 1000;
   }
   setStake(value: number): void {
     if (!Number.isFinite(value) || value < 0) throw new Error('Stake must be non-negative.');
-    this.stake = Math.ceil(value * 100) / 100;
+    this.stake = Math.ceil(value * 100 - 1e-8) / 100;
   }
-  get payout(): number { return this.stake < 0 ? -1 : Math.floor(this.stake * this.multiplier * 100) / 100; }
+  get payout(): number { return this.stake < 0 ? -1 : Math.floor(this.stake * this.multiplier * 100 + 1e-8) / 100; }
 }
 
 export class BettingSet {
@@ -112,93 +113,33 @@ export function validateMatchInputs(inputs: readonly MatchInput[]): Match[] {
   });
 }
 
-type Row = Array<EventInformation | null>;
-
-function eventAt(row: Row, column: Match): EventInformation | null {
-  return row.find((event) => event !== null && event.match === column) ?? null;
-}
-
-function removeIdentity<T>(items: T[], target: T): void {
-  const index = items.indexOf(target);
-  if (index >= 0) items.splice(index, 1);
-}
-
-function summarizeColumn(table: Row[], observed: Row[], keys: Set<EventName>, column: Match): boolean {
-  if (table.length === 0) return true;
-  const observedKeys = new Set<EventName>();
-  for (const row of [...observed]) {
-    const event = eventAt(row, column);
-    if (event === null) {
-      for (const old of [...observed]) removeIdentity(table, old);
-      observed.splice(0, observed.length, row);
-      table.push(row);
-      return true;
-    }
-    if (observedKeys.has(event.event.name)) {
-      removeIdentity(observed, row);
-      removeIdentity(table, row);
-    } else observedKeys.add(event.event.name);
-  }
-  if (observed.length > keys.size || observedKeys.size > keys.size) throw new Error('There are more events in this column than possible events.');
-  if (observed.length === keys.size) {
-    if (observedKeys.size !== observed.length || [...keys].some((key) => !observedKeys.has(key))) throw new Error('Duplicate events prevent summarization.');
-    for (const row of observed) removeIdentity(table, row);
-    const row = observed[0];
-    if (!row) return true;
-    const index = row.findIndex((event) => event?.match === column);
-    if (index >= 0) row[index] = null;
-    observed.splice(0, observed.length, row);
-    table.push(row);
-    return true;
-  }
-  return false;
-}
-
-function summarizeColumns(table: Row[], observed: Row[], possible: Map<Match, Set<EventName>>, columns: Match[]): boolean {
-  if (table.length === 0 || observed.length === 0 || columns.length === 0) return true;
-  const [column, ...remaining] = columns;
-  if (!column) return true;
-  const keys = possible.get(column) ?? new Set<EventName>();
-  if (remaining.length === 0) return summarizeColumn(table, observed, keys, column);
-  for (const row of table) {
-    const event = eventAt(row, column);
-    if (event !== null && !keys.has(event.event.name)) throw new Error(`Invalid event in ${column.asString()}.`);
-  }
-  let valid = true;
-  for (const key of keys) {
-    const group = observed.filter((row) => eventAt(row, column)?.event.name === key);
-    for (const row of group) removeIdentity(observed, row);
-    if (!summarizeColumns(table, group, new Map(possible), [...remaining])) valid = false;
-    observed.push(...group);
-  }
-  return valid && summarizeColumn(table, observed, keys, column);
-}
-
-function summarizeSlips(set: BettingSet, minimumMultiplier: number): BettingSet {
-  const bonus = set.slips.filter((slip) => slip.events.every((event) => event.multiplier >= minimumMultiplier))
+function eligibleBonus(set: BettingSet, minimumMultiplier: number): BetSlip | undefined {
+  return set.slips.filter(slip => slip.events.every(event => event.multiplier >= minimumMultiplier))
     .sort((a, b) => a.multiplier - b.multiplier)[0];
-  if (!bonus) throw new Error('No slip meets the minimum multiplier required for the bonus.');
-  bonus.withBonus = true;
-  const possible = new Map<Match, Set<EventName>>();
-  for (const match of set.matches) possible.set(match, new Set(match.events.map((event) => event.event.name)));
-  const columns = [...set.matches].sort((a, b) => {
-    const gainA = ArbitrageMixer.calculateGain(a.events.map((event) => event.multiplier));
-    const gainB = ArbitrageMixer.calculateGain(b.events.map((event) => event.multiplier));
-    return gainB - gainA;
-  });
-  const table: Row[] = set.slips.filter((slip) => slip !== bonus).map((slip) => [...slip.events]);
-  const observed = [...table];
-  summarizeColumns(table, observed, possible, columns);
-  const summarized = table.map((row) => new BetSlip(row.filter((event): event is EventInformation => event !== null)));
-  return new BettingSet([bonus, ...summarized], set.matches, set.setAside);
 }
 
-function setStakes(set: BettingSet, request: SlipRequest, bonusSlip: BetSlip): void {
+function summarizeSlips(set: BettingSet, reserved: BetSlip): BettingSet {
+  const columns = [...set.matches].sort((a, b) =>
+    ArbitrageMixer.calculateGain(a.events.map(e => e.multiplier)) -
+    ArbitrageMixer.calculateGain(b.events.map(e => e.multiplier)));
+  const rows = set.slips.filter(slip => slip !== reserved).map(slip => slip.events.map(info => ({
+    match: info.match.id, event: info.event.name, multiplier: info.multiplier, info
+  })));
+  const summarized = summarizeEventRows(rows, columns.map(match => ({
+    match: match.id, outcomes: match.events.map(e => e.event.name)
+  }))).map(row => new BetSlip(row.map(e => e.info)));
+  return new BettingSet([reserved, ...summarized], set.matches, set.setAside);
+}
+
+function setStakes(set: BettingSet, request: SlipRequest, bonusSlip: BetSlip | undefined): void {
   let payout: number;
-  if (request.method === 'Bonus') payout = bonusSlip.multiplier * request.amount;
+  if (request.method === 'Bonus') {
+    if (!bonusSlip) throw new Error('No eligible bonus slip.');
+    payout = bonusSlip.multiplier * (Math.ceil(request.amount * 100 - 1e-8) / 100);
+  }
   else if (request.method === 'Total') payout = request.amount * (1 + ArbitrageMixer.calculateGain(set.slips.map((slip) => slip.multiplier)));
   else payout = request.amount;
-  for (const slip of set.slips) slip.setStake(payout / slip.multiplier);
+  for (const slip of set.slips) slip.setStake(request.method === 'Bonus' && slip === bonusSlip ? request.amount : payout / slip.multiplier);
 }
 
 interface PreparedCandidate {
@@ -212,15 +153,15 @@ function prepareCandidate(
     asideEvent: EventInformation | undefined
 ): PreparedCandidate {
 
-  const set = request.summarize
-      ? summarizeSlips(candidate, request.minimumMultiplier)
-      : candidate;
-
-  const bonusSlip = request.summarize
-      ? set.slips[0]!
-      : [...set.slips].sort(
-          (a, b) => a.multiplier - b.multiplier
-      )[0]!;
+  // Reserve the lowest eligible original slip before summarizing, without changing its odds.
+  const reserved = eligibleBonus(candidate, request.minimumMultiplier);
+  if ((request.summarize || request.method === 'Bonus') && !reserved) {
+    throw new Error('No slip meets the minimum multiplier required for the bonus.');
+  }
+  const set = request.summarize && reserved ? summarizeSlips(candidate, reserved) : candidate;
+  // Only Bonus mode suppresses the accumulator bonus. This is independent of summarization.
+  const bonusSlip = request.method === 'Bonus' ? reserved : undefined;
+  if (bonusSlip) bonusSlip.withBonus = true;
 
   setStakes(set, request, bonusSlip);
 
@@ -230,9 +171,9 @@ function prepareCandidate(
             ? 1.03
             : 1;
 
-    const baseMultiplier = slip.events.reduce(
+    const baseMultiplier = [...slip.events].sort((a,b) => a.match.asString().localeCompare(b.match.asString()) || a.event.name.localeCompare(b.event.name)).reduce(
         (value, event) =>
-            Math.floor(value * event.multiplier * 1000) / 1000,
+            Math.floor(value * event.multiplier * 1000 + 1e-8) / 1000,
         1
     );
 
@@ -241,15 +182,17 @@ function prepareCandidate(
         : undefined;
 
     const finalMultiplier = Math.floor(
-        slip.multiplier * (bonusEvent?.multiplier ?? 1) * 1000
+        slip.multiplier * (bonusEvent?.multiplier ?? 1) * 1000 + 1e-8
     ) / 1000;
 
     return {
       index,
+      stakePlanId: 'primary',
+      bonusSlip: slip.withBonus,
       multiplier: finalMultiplier,
       stake: slip.stake,
       payout: Math.floor(
-          slip.stake * finalMultiplier * 100
+          slip.stake * finalMultiplier * 100 + 1e-8
       ) / 100,
 
       ...(accumulatorBonus > 1 ? {
@@ -258,7 +201,7 @@ function prepareCandidate(
         basePayout: Math.floor(
             slip.stake *
             baseMultiplier *
-            (bonusEvent?.multiplier ?? 1) * 100
+            (bonusEvent?.multiplier ?? 1) * 100 + 1e-8
         ) / 100
       } : {}),
 
@@ -329,7 +272,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
       );
 
       if (
-          request.summarize &&
+          (request.summarize || request.method === 'Bonus') &&
           !candidate.slips.some(slip =>
               slip.events.every(event =>
                   event.multiplier >= request.minimumMultiplier
@@ -365,6 +308,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
           aside
       );
 
+      if ((request.summarize || request.method === 'Bonus') && !eligibleBonus(candidate, request.minimumMultiplier)) continue;
       if (
           best === null ||
           candidate.arbitrageMultiplier > best.arbitrageMultiplier
@@ -374,7 +318,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
     }
 
     if (!best) {
-      throw new Error('No betting sets were generated.');
+      throw new Error('No betting sets meet the requested parameters and minimum multiplier.');
     }
 
     prepared = prepareCandidate(best, request, asideEvent);
@@ -397,7 +341,8 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
     .map((slip, index) => ({ ...slip, index }));
   const payout = slips.length ? Math.min(...slips.map((slip) => slip.payout)) : 0;
   const totalStake = slips.reduce((sum, slip) => sum + slip.stake, 0);
-  const totalNonBonusStake = request.method === 'Bonus' ? totalStake - request.amount : totalStake;
+  const actualBonusStake = slips.find(s => s.bonusSlip)?.stake ?? 0;
+  const totalNonBonusStake = request.method === 'Bonus' ? totalStake - actualBonusStake : totalStake;
   const profit = payout - totalNonBonusStake;
   const profitPercent = totalNonBonusStake > 0 ? profit / totalNonBonusStake * 100 : 0;
   const lossPercent = totalStake > 0 ? (totalStake - payout) / totalStake * 100 : 0;
@@ -406,8 +351,9 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   return {
     id: crypto.randomUUID(), viewKey, requestHash, cached: false, createdAt: new Date().toISOString(),
     payout, totalStake, totalNonBonusStake, profit, profitPercent, lossPercent,
+    stakePlans: [{ id: 'primary', method: request.method, amount: request.amount, minimumMultiplier: request.minimumMultiplier }],
     bonusParameterCount: request.method === 'Bonus' && request.amount > 0 ? 1 : 0,
-    totalBonusAmount: request.method === 'Bonus' && request.amount > 0 ? request.amount : 0,
+    totalBonusAmount: request.method === 'Bonus' ? actualBonusStake : 0,
     matches: request.matches.map((match) => ({ ...match, events: match.events.map((event) => ({ ...event })), outcomeNames: match.outcomeNames ? [...match.outcomeNames] : undefined })),
     profitability: best.arbitrageMultiplier, slips,
   };
