@@ -15,7 +15,7 @@ import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarize
 
 import {evaluateMathExpression} from '../math';
 import { FormulaPicker } from '../formula/FormulaPicker';
-import type { RankingFormula } from '../formula/FormulaEvaluator';
+import { compileRanking, type RankingFormula } from '../formula/FormulaEvaluator';
 
 /* ==========================================================================
  * 1. Types & constants
@@ -418,6 +418,19 @@ async function resolveSlipSet(request: SlipRequest, forceNew: boolean): Promise<
     if (!item) {
         item = generateSlipSet(request, hash);
         cacheSlipSet(hash, item);
+    }
+    if (request.rankingFormula) {
+        item = {
+            ...item,
+            filterOutput: {
+                name: request.rankingFormula.name ?? 'Custom formula',
+                amount: compileRanking(request.rankingFormula).score({
+                    ...item,
+                    matches: request.matches,
+                    params: request
+                })
+            }
+        };
     }
     const hasBonus = request.method === 'Bonus' && request.amount > 0;
     return {...item, bonusParameterCount: hasBonus ? 1 : 0, totalBonusAmount: hasBonus ? (item.totalBonusAmount ?? request.amount) : 0};
@@ -976,6 +989,14 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
 </div>
         </div>
         <div className="summary-grid extra-summary">
+            {result.filterOutput && (
+                <div>
+                    <span>Filter output ({result.filterOutput.name})</span>
+                    <strong>
+                        {result.filterOutput.amount?.toFixed(2) ?? 'N/A'}
+                    </strong>
+                </div>
+            )}
             <div><span>Matches</span><strong>{matchCount}</strong></div>
             <div><span>Bonus slips</span><strong>{result.stakePlans?.length ? result.slips.filter(s => s.bonusSlip).length : result.bonusParameterCount ?? 0}</strong></div>
             {(result.totalBonusAmount ?? 0) > 0 && <div title="Bonus recovered = profit ÷ total bonus amount × 100">

@@ -85,6 +85,10 @@ export interface SlipResult {
     flowEntries?: { multiplier: number; amount: number }[];
     events: { match: string; matchId?: string; event: string; multiplier: number; bonusMatch?: boolean }[];
   }[];
+    filterOutput?: {
+        name: string;
+        amount: number | null;
+    };
 }
 
 function canonical(value: unknown): string {

@@ -3,7 +3,7 @@ import { FormulaParser, type Expr } from './FormulaParser';
 
 export type Direction = 'max' | 'min';
 /** The full versioned scoring definition is a snapshot in each generation request. */
-export interface RankingFormula { version: 1; direction: Direction; expression: string }
+export interface RankingFormula { version: 1; direction: Direction; expression: string; name?: string; }
 export type FormulaParams = Pick<SlipRequest, 'method' | 'amount' | 'minimumMultiplier' | 'numberOfEventPerSlip' | 'summarize'>;
 export interface ScoreInput {
   readonly params?: FormulaParams;

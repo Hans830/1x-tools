@@ -13,7 +13,7 @@ const initial: RankingFormula = { version: 1, direction: 'max', expression: 'ret
 const same = (a: RankingFormula | undefined, b: RankingFormula | undefined): boolean =>
   a?.version === b?.version && a?.direction === b?.direction && a?.expression === b?.expression;
 function snapshot(value: RankingFormula): RankingFormula {
-  return { version: 1, direction: value.direction, expression: value.expression };
+  return { version: 1, direction: value.direction, expression: value.expression, name: value.name };
 }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
