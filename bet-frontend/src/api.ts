@@ -58,6 +58,7 @@ export interface SlipResult {
   totalBonusAmount?: number;
   /** Number of parent sets represented by this union; absent for a standalone set. */
   combinedFromCount?: number;
+  constituentRequests?: SlipRequest[];
   locked?: boolean;
   stakePlans?: StakePlan[];
   originalStakePolicy?: Pick<StakePlan, 'method' | 'amount' | 'minimumMultiplier'>;

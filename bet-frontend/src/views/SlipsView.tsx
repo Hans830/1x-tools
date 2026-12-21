@@ -14,6 +14,7 @@ import {generateSlipSet, validateMatchInputs} from '../domain';
 import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
 
 import {evaluateMathExpression} from '../math';
+import {applySharedOdds, matchKey, uniqueMatches, refreshRequest, type SharedOdds} from '../sharedMatches';
 import {mergeIdenticalSlips} from '../combineSlips';
 import { FormulaPicker } from '../formula/FormulaPicker';
 import { compileRanking, type RankingFormula } from '../formula/FormulaEvaluator';
@@ -41,14 +42,16 @@ type SavedSlip = {
     result: SlipResult;
     request: SlipRequest;
     extraRequests?: SlipRequest[];
-    combinedFromCount?: number
+    combinedFromCount?: number;
+    constituentRequests?: SlipRequest[];
 };
 type DraftPayload = {
     result?: SlipResult;
     request: SlipRequest;
     extraRequests?: SlipRequest[];
     replacesId?: string;
-    combinedFromCount?: number
+    combinedFromCount?: number;
+    constituentRequests?: SlipRequest[];
 };
 type SetRecord = LocalRecord<SavedSlip | DraftPayload>;
 
@@ -479,7 +482,7 @@ function buildSavedRecords(history: SetRecord[], remote: SlipResult[]): SetRecor
         kind: 'slip-set' as const,
         createdAt: result.createdAt,
         updatedAt: result.createdAt,
-        payload: {result, request: {} as SlipRequest}
+        payload: {result, request: result.constituentRequests?.[0] ?? {} as SlipRequest, constituentRequests: result.constituentRequests && result.constituentRequests.length > 1 ? result.constituentRequests : undefined}
     }));
     return [...local, ...remoteOnly];
 }
@@ -1692,7 +1695,27 @@ function useSlipBuilder(args: {
 }) {
     const {history, refresh, loaded, say} = args;
     const params = useParameterSets();
-    const [matches, setMatches] = useState<MatchInput[]>([]);
+    const [matches, setMatchState] = useState<MatchInput[]>([]);
+    const [constituents, setConstituents] = useState<SlipRequest[] | undefined>();
+    const oddsKey = `bet:shared-odds:${activeAccount()}`;
+    const readOdds = (): SharedOdds => {
+        try { return JSON.parse(localStorage.getItem(oddsKey) ?? '{}') as SharedOdds; }
+        catch { return {}; }
+    };
+    const setMatches = (update: (current: MatchInput[]) => MatchInput[]): void => {
+        const next = update(matches);
+        const odds = readOdds();
+        for (const m of next) {
+            const old = matches.find(x => x.id === m.id);
+            if (old && matchKey(old) === matchKey(m) &&
+                JSON.stringify([old.events, old.outcomeNames, old.multiplierText]) !== JSON.stringify([m.events, m.outcomeNames, m.multiplierText])) {
+                odds[matchKey(m)] = {events: m.events, outcomeNames: m.outcomeNames, multiplierText: m.multiplierText};
+            }
+        }
+        localStorage.setItem(oddsKey, JSON.stringify(odds));
+        rankingRevision.current++;
+        setMatchState(uniqueMatches(next.map(m => applySharedOdds(m, odds))));
+    };
     const [result, setResult] = useState<SlipResult | null>(null);
     const [activeDraft, setActiveDraft] = useState<string | null>(null);
     const [replacesId, setReplacesId] = useState<string | undefined>();
@@ -1718,15 +1741,15 @@ function useSlipBuilder(args: {
         setResult(null);
     };
     const draftPayload = useMemo(
-        () => buildDraftPayload({
+        () => ({...buildDraftPayload({
             primary: params.primary,
             extras: params.extras,
             matches,
             rankingFormula,
             result,
             replacesId
-        }),
-        [params.primary, params.extras, matches, rankingFormula, result, replacesId]
+        }), constituentRequests: constituents}),
+        [params.primary, params.extras, matches, rankingFormula, result, replacesId, constituents]
     );
 
     useDraftAutosave({enabled: creating && loaded, draftId: activeDraft, payload: draftPayload, history, refresh});
@@ -1742,7 +1765,8 @@ function useSlipBuilder(args: {
             params.reset();
             setReplacesId(undefined);
             setResult(null);
-            setMatches(imported);
+            setConstituents(undefined);
+            setMatchState(uniqueMatches(imported.map(m => applySharedOdds(m, readOdds()))));
             setActiveDraft(id);
             setCreating(true);
             void writeDraft(id, {request: toLooseRequest(DEFAULT_PARAMS, imported)}).then(refresh);
@@ -1754,7 +1778,9 @@ function useSlipBuilder(args: {
         rankingRevision.current++;
         setActiveDraft(id);
         setReplacesId(payload.replacesId);
-        setMatches(payload.request.matches ?? []);
+        const sources = payload.constituentRequests;
+        setConstituents(sources);
+        setMatchState(uniqueMatches((sources ? sources.flatMap(r => r.matches.filter(m => m.selectedForSlip !== false)) : payload.request.matches ?? []).map(m => applySharedOdds(m, readOdds()))));
         params.load(payload.request, payload.extraRequests);
         setRankingFormula(payload.request.rankingFormula);
         setResult(payload.result ? attachLegacyPlan(payload.result, payload.extraRequests?.length ? undefined : payload.request) : null);
@@ -1767,7 +1793,8 @@ function useSlipBuilder(args: {
         setRankingFormula(undefined);
         setActiveDraft(id);
         setReplacesId(undefined);
-        setMatches([]);
+        setConstituents(undefined);
+        setMatchState([]);
         params.reset();
         setResult(null);
         setCreating(true);
@@ -1790,6 +1817,7 @@ function useSlipBuilder(args: {
             result: saved.result,
             request,
             extraRequests: saved.extraRequests,
+            constituentRequests: saved.constituentRequests,
             replacesId: saved.result.id
         };
         loadPayload(draftId, payload);
@@ -1800,10 +1828,11 @@ function useSlipBuilder(args: {
         const revision = ++rankingRevision.current;
 
         try {
-            const selected = validateSelection(matches);
-            const requests = [params.primary, ...params.extras].map(p =>
-                toStrictRequest(p, selected, rankingFormula)
-            );
+            if (!constituents && (result?.combinedFromCount ?? 1) > 1 && !result?.constituentRequests && !params.extras.length) throw new Error('Original constituent settings are missing; recreate and combine the source sets.');
+            const odds = readOdds();
+            const selected = constituents ? uniqueMatches(constituents.flatMap(r => r.matches.filter(m => m.selectedForSlip !== false)).map(m => applySharedOdds(m, odds))) : validateSelection(matches.map(m => applySharedOdds(m, odds)));
+            const requests = constituents ? constituents.map(r => refreshRequest(r, odds)) : [params.primary, ...params.extras].map(p => toStrictRequest(p, selected, rankingFormula));
+            requests.forEach(r => validateSelection(r.matches));
 
             const generated: SlipResult[] = [];
             for (const request of requests) {
@@ -1816,7 +1845,8 @@ function useSlipBuilder(args: {
                 : uniteResults(generated, {...requests[0]!, matches: selected});
 
             if (revision !== rankingRevision.current) return;
-            setResult(merged);
+            setResult({...merged, constituentRequests: requests});
+            if (constituents) setConstituents(requests);
 
             const suffix = generated.length > 1 ? ` from ${generated.length} parameter sets` : '';
             say(`Generated ${merged.slips.length} slips${suffix}. This set is a draft until you save it.`);
@@ -1840,12 +1870,12 @@ function useSlipBuilder(args: {
         setResult(null);
         setCreating(true);
 
-        await writeDraft(id, buildDraftPayload({
+        await writeDraft(id, {...buildDraftPayload({
             primary: params.primary,
             extras: params.extras,
             matches,
             rankingFormula
-        }));
+        }), constituentRequests: constituents});
         await refresh();
 
         if (revision !== rankingRevision.current) return;
@@ -1860,6 +1890,7 @@ function useSlipBuilder(args: {
             result,
             request: draftPayload.request,
             extraRequests: draftPayload.extraRequests,
+            constituentRequests: constituents,
             ...(replacesId ? {replacesId} : {})
         });
         await deleteRecord(activeDraft);
@@ -1892,7 +1923,7 @@ function useSlipBuilder(args: {
 
     return {
         params, matches, setMatches, result, creating, replacesId,
-        rankingFormula, changeRankingFormula,
+        rankingFormula, changeRankingFormula, constituents,
         newDraft, editDraft, openSaved, generate, generateNew, saveSet, saveChange, leave
     };
 }
@@ -1936,6 +1967,7 @@ function useSetLibrary(args: {
             result: data.result,
             request: data.request,
             extraRequests: data.extraRequests,
+            constituentRequests: data.constituentRequests,
             ...(data.replacesId ? {replacesId: data.replacesId} : {})
         });
         await deleteRecord(record.id);
@@ -1980,8 +2012,19 @@ function useSetLibrary(args: {
             return;
         }
         const base = (selected[0]!.payload as DraftPayload | SavedSlip).request;
-        const request = {...base, matches: results.flatMap(r => r.matches ?? [])} as SlipRequest;
-        await writeDraft(newDraftId(), {request, result: uniteResults(results, request)});
+        const constituentRequests = selected.flatMap(record => {
+            const data = record.payload as DraftPayload;
+            return data.constituentRequests ?? data.result?.constituentRequests ?? [data.request, ...(data.extraRequests ?? [])];
+        });
+        if (constituentRequests.some(r => !r.matches?.length || !r.method || !(r.amount > 0)) || selected.some(record => {
+            const d = record.payload as DraftPayload;
+            return (d.result?.combinedFromCount ?? 1) > 1 && !d.constituentRequests && !d.result?.constituentRequests && !d.extraRequests?.length;
+        })) {
+            say('Original generation settings are missing. Recreate the source sets before combining.', true);
+            return;
+        }
+        const request = {...base, matches: uniqueMatches(constituentRequests.flatMap(r => r.matches.filter(m => m.selectedForSlip !== false)))} as SlipRequest;
+        await writeDraft(newDraftId(), {request, constituentRequests, result: {...uniteResults(results, request), constituentRequests}});
         setSelectedSetIds([]);
         await refresh();
         say('Combined set created as a new draft; the source sets were kept.');
@@ -2466,6 +2509,7 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
     const {params, result} = builder;
     return <section className="card generation-card">
         <h3>Slip settings</h3>
+        {builder.constituents ? <p className="muted">Regeneration uses the original settings and formulas of all {builder.constituents.length} constituent sets.</p> : <>
         <FormulaPicker
             value={builder.rankingFormula}
             sample={result ? { ...result, params: params.extras.length || (result.combinedFromCount ?? 1) > 1 || (result.stakePlans?.length ?? 0) > 1 ? undefined : toLooseRequest(params.primary, builder.matches) } : null}
@@ -2479,7 +2523,7 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
                                                             onChange={(patch) => params.patchExtra(i, patch)}
                                                             onRemove={() => params.removeExtra(i)}/>)}
         </div>
-        <button type="button" onClick={params.addExtra}>＋ Add parameter set</button>
+        <button type="button" onClick={params.addExtra}>＋ Add parameter set</button></>}
         <div className="generation-actions">
             <button className="primary" onClick={() => void builder.generate(true)}>
                 {result ? 'Regenerate slips' : 'Generate slips'}
@@ -2521,10 +2565,16 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
             : <>
                 <BuilderHeading replacing={Boolean(builder.replacesId)} onBack={builder.leave}/>
                 {catalog.loaded && <TeamManager teams={catalog.teams} sports={catalog.sports} onSave={catalog.saveTeams}/>}
-                <MatchesSection matches={builder.matches} setMatches={builder.setMatches}
+                {builder.constituents ? <section className="card"><h3>Matches in combined set</h3>
+                    {builder.matches.map(m => <label key={matchKey(m)} className="field"><span>{m.home} vs {m.away} ({outcomeNames(m).join(' / ')})</span>
+                        <input value={initialMultiplierText(m)} onChange={e => {
+                            const text = e.target.value;
+                            builder.setMatches(current => current.map(x => matchKey(x) === matchKey(m) ? {...x, multiplierText: text, events: parseMultipliers(text, outcomeNames(x))} : x));
+                        }}/></label>)}
+                </section> : <MatchesSection matches={builder.matches} setMatches={builder.setMatches}
                                 teams={catalog.teams} sports={catalog.sports} history={history}
                                 onCreateTeam={catalog.saveTeam}
-                                onCopy={(value) => void library.copyShare(value)} say={say}/>
+                                onCopy={(value) => void library.copyShare(value)} say={say}/>}
                 <SlipSettingsPanel builder={builder}/>
                 <div className={isError ? 'status bad' : 'status'} role="status">{status}</div>
                 {builder.result && <ResultView
