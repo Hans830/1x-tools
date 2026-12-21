@@ -14,6 +14,7 @@ import {generateSlipSet, validateMatchInputs} from '../domain';
 import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
 
 import {evaluateMathExpression} from '../math';
+import {mergeIdenticalSlips} from '../combineSlips';
 import { FormulaPicker } from '../formula/FormulaPicker';
 import { compileRanking, type RankingFormula } from '../formula/FormulaEvaluator';
 
@@ -302,13 +303,12 @@ function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
     const totalNonBonusStake = sum(item => item.totalNonBonusStake);
     const payout = sum(item => item.payout);
     const profit = sum(item => item.profit);
-    // Keep distinct stake policies and bonus anchors when combining parameter sets.
-    // Previously merging identical tickets erased which parameter set paid for them.
+    // Preserve distinct policies unless identical tickets are actually merged.
     const allPlansKnown = results.every(r => r.stakePlans?.length);
     const stakePlans = results.flatMap((r, i) => (r.stakePlans ?? []).map(p => ({...p, id: `${i}:${p.id}`})));
-    const slips = results.flatMap((r, i) => r.slips.map(s => ({...s,
+    const {slips, merged} = mergeIdenticalSlips(results.flatMap((r, i) => r.slips.map(s => ({...s,
         stakePlanId: allPlansKnown ? `${i}:${s.stakePlanId}` : undefined
-    }))).map((s, index) => ({...s, index}));
+    }))));
     return {
         id: crypto.randomUUID(),
         viewKey: crypto.randomUUID(),
@@ -319,12 +319,12 @@ function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
         totalStake,
         totalNonBonusStake,
         profit,
-        profitability: totalStake ? profit / totalStake : 0,
+        profitability: totalStake ? payout / totalStake : 0,
         profitPercent: totalNonBonusStake ? profit / totalNonBonusStake * 100 : 0,
         lossPercent: totalStake ? (totalStake - payout) / totalStake * 100 : 0,
         matches: request.matches,
         slips,
-        ...(allPlansKnown ? {stakePlans} : {}),
+        ...(allPlansKnown && !merged ? {stakePlans} : {}),
         bonusParameterCount: results.reduce((total, item) => total + (item.bonusParameterCount ?? 0), 0),
         totalBonusAmount: sum(item => item.totalBonusAmount ?? 0),
         combinedFromCount: results.reduce((total, item) => total + (item.combinedFromCount ?? 1), 0)
@@ -1300,7 +1300,7 @@ export function ResultView({
                 <button type="button" className="primary" disabled={activeSelection.length < 2}
                     onClick={() => apply(() => summarizeSelected(result, activeSelection))}>Summarize selected ({activeSelection.length})</button>
             </div> : <>
-                <p className="muted">This older set has no recoverable stake policy. Choose a single policy to use for future edits. Existing stakes stay unchanged until you edit them.</p>
+                <p className="muted">This set has no single recoverable stake policy. Choose a single policy to use for future edits. Existing stakes stay unchanged until you edit them.</p>
                 <div className="slip-edit-fields">
                     <label className="field"><span>Stake mode</span><select value={legacyMethod} onChange={e => setLegacyMethod(e.target.value as Method)}>
                         {STAKE_MODES.map(m => <option key={m}>{m}</option>)}</select></label>
