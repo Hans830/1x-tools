@@ -989,14 +989,6 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
 </div>
         </div>
         <div className="summary-grid extra-summary">
-            {result.filterOutput && (
-                <div>
-                    <span>Filter output ({result.filterOutput.name})</span>
-                    <strong>
-                        {result.filterOutput.amount?.toFixed(2) ?? 'N/A'}
-                    </strong>
-                </div>
-            )}
             <div><span>Matches</span><strong>{matchCount}</strong></div>
             <div><span>Bonus slips</span><strong>{result.stakePlans?.length ? result.slips.filter(s => s.bonusSlip).length : result.bonusParameterCount ?? 0}</strong></div>
             {(result.totalBonusAmount ?? 0) > 0 && <div title="Bonus recovered = profit ÷ total bonus amount × 100">
@@ -1005,6 +997,14 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
             </div>}
             {(result.combinedFromCount ?? 1) > 1 &&
                 <div><span>Combined from</span><strong>{result.combinedFromCount} sets</strong></div>}
+            {result.filterOutput && (
+                <div>
+                    <span>Filter output ({result.filterOutput.name})</span>
+                    <strong>
+                        {result.filterOutput.amount?.toFixed(2) ?? 'N/A'}
+                    </strong>
+                </div>
+            )}
         </div>
     </div>;
 }
@@ -1699,7 +1699,8 @@ function useSlipBuilder(args: {
         if (
             rankingFormula?.version === formula?.version &&
             rankingFormula?.expression === formula?.expression &&
-            rankingFormula?.direction === formula?.direction
+            rankingFormula?.direction === formula?.direction &&
+            rankingFormula?.name === formula?.name
         ) {
             return;
         }
