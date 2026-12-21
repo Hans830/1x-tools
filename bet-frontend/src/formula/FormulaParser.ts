@@ -1,6 +1,7 @@
 /** A small, read-only expression language. It never executes JavaScript. */
 export type Expr =
   | { kind: 'number'; value: number }
+  | { kind: 'string'; value: string }
   | { kind: 'name'; name: string }
   | { kind: 'member'; object: Expr; name: string }
   | { kind: 'call'; object: Expr; name: string; args: Expr[] }
@@ -30,7 +31,7 @@ export class FormulaParser {
     if (source.length > 4096) throw new Error('Formula is too long (maximum 4096 characters).');
     this.tokens = [];
     this.index = 0;
-    const pattern = /\s+|\d+(?:\.\d+)?|\.\d+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[()+*/%.,;=<>!-]/y;
+    const pattern = /"(?:[^"\\\r\n]|\\.)*"|\s+|\d+(?:\.\d+)?|\.\d+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[()+*/%.,;=<>!-]/y;
     while (pattern.lastIndex < source.length) {
       const offset = pattern.lastIndex;
       const match = pattern.exec(source);
@@ -84,7 +85,9 @@ export class FormulaParser {
       value = this.expression(1); this.expect(')');
     } else {
       const token = this.take();
-      if (numberLiteral.test(token)) {
+      if (token.startsWith('"')) {
+        value = { kind: 'string', value: JSON.parse(token) as string };
+      } else if (numberLiteral.test(token)) {
         const n = Number(token);
         if (!Number.isFinite(n)) this.fail('Number is too large');
         value = { kind: 'number', value: n };

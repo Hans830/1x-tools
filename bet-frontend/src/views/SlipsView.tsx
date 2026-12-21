@@ -1427,7 +1427,7 @@ function useCatalog(onError: (message: string) => void) {
             }
             const teamRecord = records.find((r) => r.id === 'teams-catalog');
             const localTeams = teamRecord && Array.isArray(teamRecord.payload) ? teamRecord.payload as (TeamInfo | string)[] : [];
-            let remoteTeams: TeamInfo[] = [];
+            let remoteTeams: TeamInfo[] | undefined;
             let remoteSports: SportInfo[] = [];
             try {
                 const [tr, sr] = await Promise.all([fetch('/api/catalog/teams'), fetch('/api/catalog/sports')]);
@@ -1436,7 +1436,7 @@ function useCatalog(onError: (message: string) => void) {
             } catch { /* local catalog remains usable offline */
             }
             const normalized = localTeams.map((t) => typeof t === 'string' ? {name: t, sport: 'Other'} : t);
-            setTeams([...new Map([...remoteTeams, ...normalized].map(t => [t.name.toLowerCase(), t])).values()]);
+            setTeams(teamRecord && !teamRecord.syncedAt ? normalized : remoteTeams ?? normalized);
             const sportRecord = records.find(r => r.id === 'sports-catalog');
             if (sportRecord && Array.isArray(sportRecord.payload)) setSports(sportRecord.payload as SportInfo[]);
             else if (remoteSports.length) setSports(remoteSports);
@@ -1451,13 +1451,13 @@ function useCatalog(onError: (message: string) => void) {
         };
     }, []);
 
-    const saveTeam = (team: TeamInfo): void => {
-        const next = [...new Map([...teams, team].map(t => [t.name.toLowerCase(), t])).values()];
+    const saveTeams = (next: TeamInfo[]): void => {
         setTeams(next);
         const ts = nowIso();
-        void putRecord({id: 'teams-catalog', kind: 'teams', createdAt: ts, updatedAt: ts, payload: next});
+        void putRecord({id: 'teams-catalog', kind: 'teams', createdAt: ts, updatedAt: ts, payload: next}).catch(e => onError(errorMessage(e)));
     };
 
+    const saveTeam = (team: TeamInfo): void => saveTeams([...new Map([...teams, team].map(t => [t.name.toLowerCase(), t])).values()]);
     const setMatchOutcome = async (name: string, event: string): Promise<void> => {
         const next = {...globalOutcomes};
         next[name] = event;
@@ -1473,7 +1473,7 @@ function useCatalog(onError: (message: string) => void) {
         if (navigator.onLine) void syncNow();
     };
 
-    return {teams, sports, loaded, globalOutcomes, saveTeam, setMatchOutcome};
+    return {teams, sports, loaded, globalOutcomes, saveTeam, saveTeams, setMatchOutcome};
 }
 
 function useParameterSets() {
@@ -2242,6 +2242,30 @@ function MatchLoader({history, onLoad}: { history: SetRecord[]; onLoad: (match: 
     </select>;
 }
 
+function TeamManager({teams, sports, onSave}: {teams: TeamInfo[]; sports: SportInfo[]; onSave: (teams: TeamInfo[]) => void}): JSX.Element {
+    const [query, setQuery] = useState('');
+    const [editing, setEditing] = useState<string | null>(null);
+    const [name, setName] = useState('');
+    const [sport, setSport] = useState('');
+    const [error, setError] = useState('');
+    return <details className="card"><summary>Manage teams ({teams.length})</summary>
+        <p className="muted">Catalog changes affect future selections only. Existing matches and saved slips remain unchanged.</p>
+        <input aria-label="Search saved teams" placeholder="Search teams" value={query} onChange={e => setQuery(e.target.value)}/>
+        {teams.filter(t => t.name.toLowerCase().includes(query.toLowerCase())).map(t => <div key={t.name} className="card">
+            {editing === t.name ? <>
+                <input aria-label="Team name" value={name} onChange={e => setName(e.target.value)}/>
+                <select aria-label="Team sport" value={sport} onChange={e => setSport(e.target.value)}>{[...new Set([sport, ...sports.map(s => s.name)])].map(s => <option key={s}>{s}</option>)}</select>
+                <button type="button" onClick={() => {
+                    const trimmed = name.trim();
+                    if (!trimmed || teams.some(other => other.name !== t.name && other.name.toLowerCase() === trimmed.toLowerCase())) { setError('Enter a unique, nonempty team name.'); return; }
+                    onSave(teams.map(other => other.name === t.name ? {name: trimmed, sport} : other)); setEditing(null); setError('');
+                }}>Save</button><button type="button" onClick={() => {setEditing(null); setError('');}}>Cancel</button>
+            </> : <><strong>{t.name}</strong> <small>{t.sport}</small> <button type="button" onClick={() => {setEditing(t.name); setName(t.name); setSport(t.sport); setError('');}}>Edit</button>
+                <button type="button" onClick={() => {if (window.confirm(`Delete ${t.name} from the team catalog?`)) onSave(teams.filter(other => other.name !== t.name));}}>Delete</button></>}
+        </div>)}{error && <p role="alert">{error}</p>}
+    </details>;
+}
+
 function MatchesSection({matches, setMatches, teams, sports, history, onCreateTeam, onCopy, say}: {
     matches: MatchInput[];
     setMatches: (updater: (current: MatchInput[]) => MatchInput[]) => void;
@@ -2383,6 +2407,7 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                               onError={(message) => say(message, true)}/>
             : <>
                 <BuilderHeading replacing={Boolean(builder.replacesId)} onBack={builder.leave}/>
+                {catalog.loaded && <TeamManager teams={catalog.teams} sports={catalog.sports} onSave={catalog.saveTeams}/>}
                 <MatchesSection matches={builder.matches} setMatches={builder.setMatches}
                                 teams={catalog.teams} sports={catalog.sports} history={history}
                                 onCreateTeam={catalog.saveTeam}

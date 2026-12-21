@@ -1,6 +1,8 @@
 import type { JSX } from 'react';
 
 const examples = [
+  { title: 'Find slips by team and outcome', objective: 'Maximize', expression: 'return set.slips.filter(slip.selections.any(match.home == "Leipzig" && event.name == "Home win" && event.multiplier >= 2)).count()', explanation: 'All three conditions must hold for the same selected event.' },
+  { title: 'Count selected matches by sport', objective: 'Minimize', expression: 'return set.slips.sum(slip.matches.filter(match.sport == "Football").count())', explanation: 'Counts distinct selected matches per slip, then sums across slips.' },
   {
     title: 'Compare the number of slips',
     objective: 'Minimize',
@@ -37,6 +39,9 @@ const slipFields = [
   ['stake', 'Amount staked on the slip.'],
   ['payout', 'Potential payout for this slip.'],
   ['multiplier', 'Final combined multiplier.'],
+  ['selections / eventList', 'Collection of selected events. slip.events.any(...) and other collection calls also work.'],
+  ['matches', 'Distinct matches represented on this slip.'],
+  ['eventCount', 'Alias for the legacy numeric events field.'],
   ['events', 'Number of final events, including any appended bonus event.'],
   ['profit', 'Slip payout minus slip stake.'],
 ] as const;
@@ -58,6 +63,9 @@ const functions = [
   ['sum(attribute)', 'Add all matching values.', 'sum(stake)'],
   ['avg(attribute)', 'Average all matching values.', 'avg(multiplier)'],
   ['count()', 'Count the matching slips.', 'count()'],
+  ['any(condition)', 'True if at least one row matches.', 'any(stake > 0)'],
+  ['all(condition)', 'True if every row matches (including empty collections).', 'all(stake > 0)'],
+  ['none(condition)', 'True if no row matches.', 'none(stake > 0)'],
 ] as const;
 
 function CodeBlock({ text }: { text: string }): JSX.Element {
@@ -111,6 +119,17 @@ export function FormulaHelp(): JSX.Element {
       <FieldList fields={slipFields}/>
     </section>
     <section>
+      <h3>Event and match attributes</h3>
+      <FieldList fields={[
+        ['event.name / event.multiplier / event.bonusMatch', 'Selected outcome label, quoted multiplier and bonus flag.'],
+        ['event.match / match', 'Match associated with the selected event.'],
+        ['match.home / match.away / match.name / match.id', 'Team names, display name and identifier.'],
+        ['match.sport / match.startTime / match.setAside', 'Configured sport, start time string and set-aside flag.'],
+        ['match.events', 'Selected events for this match on the current slip, not all offered outcomes.'],
+      ]}/>
+      <p>Use double-quoted strings, true and false, == and !=. Strings support contains, startsWith, endsWith, lower and upper. Comparisons are case-sensitive. Missing historical metadata is represented by empty strings or false. Collection operations work on slips, events and matches.</p>
+      <CodeBlock text={'return set.slips.filter(slip.matches.any(match.away.lower().contains("dortmund"))).count()'}/>
+    </section><section>
       <h3>Set attributes</h3>
       <FieldList fields={setFields}/>
       <p className="muted">
@@ -133,7 +152,7 @@ export function FormulaHelp(): JSX.Element {
       <h3>Conditions and arithmetic</h3>
       <FieldList fields={[
         ['+ - * / %', 'Addition, subtraction, multiplication, division and remainder.'],
-        ['< <= > >= == !=', 'Compare numeric values.'],
+        ['< <= > >= == !=', 'Compare numeric values; equality also supports strings and booleans.'],
         ['&& || !', 'And, or, not.'],
         ['( )', 'Control the order of operations.'],
       ]}/>

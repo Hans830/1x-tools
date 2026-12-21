@@ -94,14 +94,18 @@ export async function deleteRecord(id: string): Promise<void> {
   await transaction('readwrite', (store) => store.delete(id));
 }
 
-export async function markSynced(ids: string[], syncedAt: string): Promise<void> {
-  const records = await allRecords();
-  const set = new Set(ids);
+export async function markSynced(records: LocalRecord[], syncedAt: string): Promise<void> {
   const database = await db();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
-    records.filter((r) => set.has(r.id)).forEach((r) => store.put({ ...r, syncedAt }));
+    for (const sent of records) {
+      const request = store.get(sent.id);
+      request.onsuccess = () => {
+        const current = request.result as LocalRecord | undefined;
+        if (current && current.updatedAt === sent.updatedAt && JSON.stringify(current.payload) === JSON.stringify(sent.payload)) store.put({ ...current, syncedAt });
+      };
+    }
     tx.oncomplete = () => { database.close(); resolve(); };
     tx.onerror = () => { database.close(); reject(tx.error ?? new Error('Could not mark sync complete')); };
   });

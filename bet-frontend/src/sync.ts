@@ -71,7 +71,7 @@ export async function syncNow(): Promise<number> {
       if (!response.ok) throw new Error((await response.text()) || `Sync failed (${response.status})`);
       const ack = await response.json() as { acceptedIds?: string[] };
       const acceptedIds = ack.acceptedIds ?? batch.map((record) => record.id);
-      await markSynced(acceptedIds, now());
+      await markSynced(batch.filter(record => acceptedIds.includes(record.id)), now());
       acceptedTotal += acceptedIds.length;
       offset += batch.length;
       lastSyncAt = now();

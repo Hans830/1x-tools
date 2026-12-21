@@ -265,12 +265,14 @@ function prepareCandidate(
       events: [
         ...slip.events.map(event => ({
           match: event.match.asString(),
+          matchId: event.match.id,
           event: event.event.name,
           multiplier: event.multiplier
         })),
 
         ...(bonusEvent ? [{
           match: bonusEvent.match.asString(),
+          matchId: bonusEvent.match.id,
           event: bonusEvent.event.name,
           multiplier: bonusEvent.multiplier,
           bonusMatch: true
@@ -314,7 +316,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
 
     const finder = new BestSetFinder<PreparedCandidate>(
         formula.direction,
-        candidate => evaluator.score(candidate)
+        candidate => evaluator.score({ ...candidate, matches: request.matches })
     );
 
     for (const subset of SubsetFactory.orderedSubsetsOfSize(

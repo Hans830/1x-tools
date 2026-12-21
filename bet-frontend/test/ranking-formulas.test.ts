@@ -139,3 +139,10 @@ await test('cache key captures expression, direction, version, leaves absent def
   assert.equal(new Set([base, a, b, c]).size, 4);
 });
 console.log(`${passed} test groups passed.`);
+
+await test('nested event and match predicates, strings and legacy counts', () => {
+  const sample = { matches: [{id:'m1', home:'Leipzig', away:'Dortmund', sport:'Football', events:[]}], slips: [{stake:10,payout:30,multiplier:3,events:[{match:'Leipzig vs Dortmund',matchId:'m1',event:'Home win',multiplier:3}]}] };
+  assert.equal(new FormulaEvaluator('return set.slips.filter(slip.selections.any(event.name == "Home win" && match.home == "Leipzig" && event.multiplier > 2 && !event.bonusMatch)).count()').score(sample),1);
+  assert.equal(new FormulaEvaluator('return set.slips.sum(slip.matches.filter(match.sport == "Football" && match.away.lower().contains("dort")).count())').score(sample),1);
+  assert.equal(new FormulaEvaluator('return set.slips.filter(slip.selections.none(event.name == "Draw") && slip.events == 1).count()').score(sample),1);
+});

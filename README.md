@@ -86,3 +86,24 @@ The sync endpoint accepts up to 10 MiB compressed and 50 MiB expanded per reques
 - `bet-frontend/src/views/SlipsView.tsx`: React match editor and generation, result, viewing-key, and sync UI.
 - `backend/src/main/java/com/hans/bet/api/BetApiController.java`: cache lookup, account-scoped sync and sets, view keys, and admin queries.
 - `tailscale/config/serve.json`: HTTPS routing and Funnel availability for the app-specific Tailscale machine name.
+
+## Team management and ranking formula language
+
+Open **Manage teams** in the slip builder to search, rename, change sport or delete a catalog entry. Changes affect future selections only; existing drafts and saved slips retain their original names. The catalog syncs as a whole snapshot: pending local changes take priority on load, otherwise the server snapshot is used. Concurrent edits on different devices are not merged.
+
+The ranking formula guide is available in the formula picker. Existing formulas remain valid: `events` and `slip.events` are numeric counts. Use `slip.selections` (alias `slip.eventList`) for selected event objects, and `slip.matches` for distinct selected matches. `slip.eventCount` is an explicit count alias. Collection calls such as `slip.events.any(...)` also work directly.
+
+- Event fields: `event.name`, `event.multiplier`, `event.bonusMatch`, `event.match`.
+- Match fields: `match.home`, `match.away`, `match.name`, `match.id`, `match.sport`, `match.startTime`, `match.setAside`, `match.events` (selected events only).
+- All collections support `filter`, `any`, `all`, `none`, `count`, `sum`, `avg`, `minBy`, `maxBy`, `nthLargest`, `nthSmallest`. Empty `any` is false, empty `all` and `none` are true.
+- Double-quoted strings support `==`, `!=`, `.contains(text)`, `.startsWith(text)`, `.endsWith(text)`, `.lower()`, `.upper()`. Boolean literals are `true` and `false`. Missing historical metadata defaults to empty strings or false.
+
+```text
+return set.slips.filter(slip.selections.any(match.home == "Leipzig" && event.name == "Home win" && event.multiplier >= 2)).count()
+```
+
+```text
+return set.slips.sum(slip.matches.filter(match.sport == "Football").count())
+```
+
+The return value remains numeric and ranks candidate sets; it does not remove individual slips from the generated result.

@@ -68,7 +68,7 @@ export interface SlipResult {
     flowMultiplier?: number;
     /** Each entry is the amount physically staked at that multiplier. */
     flowEntries?: { multiplier: number; amount: number }[];
-    events: { match: string; event: string; multiplier: number; bonusMatch?: boolean }[];
+    events: { match: string; matchId?: string; event: string; multiplier: number; bonusMatch?: boolean }[];
   }[];
 }
 
