@@ -1,3 +1,4 @@
+import {getStakeExponent, setStakeExponent} from './stakeDisplay';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
@@ -91,6 +92,7 @@ function PasswordChangeGate({ account, onChanged }: { account: Account; onChange
 
 function SettingsView({ onBack, onLogout }: { onBack: () => void; onLogout: () => void }): React.JSX.Element {
   const [message, setMessage] = useState('');
+  const [stakeExponent, updateStakeExponent] = useState(getStakeExponent);
   const [sessions, setSessions] = useState<{ id: string; deviceName: string; userAgent: string; ipAddress: string; createdAt: string; lastSeenAt: string; current: boolean }[]>([]);
   const [sessionError, setSessionError] = useState('');
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -112,7 +114,7 @@ function SettingsView({ onBack, onLogout }: { onBack: () => void; onLogout: () =
     window.dispatchEvent(new Event('local-history-cleared'));
     setMessage('Local history and drafts were deleted from this device.');
   };
-  return <section className="settings-page"><button type="button" className="secondary-action" onClick={onBack}>← Back</button><h2>Settings</h2><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessionsLoading ? <p className="muted">Loading signed-in devices…</p> : sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
+  return <section className="settings-page"><button type="button" className="secondary-action" onClick={onBack}>← Back</button><h2>Settings</h2><div className="card"><h3>Stake rounding</h3><label className="field"><span>Rounding exponent (−2 = hundredths, 2 = hundreds)</span><select value={stakeExponent} onChange={e => { const n = Number(e.target.value); setStakeExponent(n); updateStakeExponent(n); }}>{Array.from({length: 19}, (_, i) => i - 12).map(n => <option key={n} value={n}>{n}</option>)}</select></label><p className="muted">Display and clipboard only; saved values are unchanged.</p></div><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessionsLoading ? <p className="muted">Loading signed-in devices…</p> : sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
     <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser.</p>
     <button type="button" onClick={() => void clearLocal().catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : String(reason)))}>Delete local history</button>
     {message && <p className="muted" role="status">{message}</p>}</div></section>;

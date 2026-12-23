@@ -49,9 +49,9 @@ export class BetSlip {
   }
   setStake(value: number): void {
     if (!Number.isFinite(value) || value < 0) throw new Error('Stake must be non-negative.');
-    this.stake = Math.ceil(value * 100 - 1e-8) / 100;
+    this.stake = value;
   }
-  get payout(): number { return this.stake < 0 ? -1 : Math.floor(this.stake * this.multiplier * 100 + 1e-8) / 100; }
+  get payout(): number { return this.stake < 0 ? -1 : this.stake * this.multiplier; }
 }
 
 export class BettingSet {
@@ -135,7 +135,7 @@ function setStakes(set: BettingSet, request: SlipRequest, bonusSlip: BetSlip | u
   let payout: number;
   if (request.method === 'Bonus') {
     if (!bonusSlip) throw new Error('No eligible bonus slip.');
-    payout = bonusSlip.multiplier * (Math.ceil(request.amount * 100 - 1e-8) / 100);
+    payout = bonusSlip.multiplier * request.amount;
   }
   else if (request.method === 'Total') payout = request.amount * (1 + ArbitrageMixer.calculateGain(set.slips.map((slip) => slip.multiplier)));
   else payout = request.amount;
@@ -191,18 +191,12 @@ function prepareCandidate(
       bonusSlip: slip.withBonus,
       multiplier: finalMultiplier,
       stake: slip.stake,
-      payout: Math.floor(
-          slip.stake * finalMultiplier * 100 + 1e-8
-      ) / 100,
+      payout: slip.stake * finalMultiplier,
 
       ...(accumulatorBonus > 1 ? {
         accumulatorBonus,
         baseStake: slip.stake / accumulatorBonus,
-        basePayout: Math.floor(
-            slip.stake *
-            baseMultiplier *
-            (bonusEvent?.multiplier ?? 1) * 100 + 1e-8
-        ) / 100
+        basePayout: slip.stake * baseMultiplier * (bonusEvent?.multiplier ?? 1)
       } : {}),
 
       events: [
@@ -346,8 +340,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   const profit = payout - totalNonBonusStake;
   const profitPercent = totalNonBonusStake > 0 ? profit / totalNonBonusStake * 100 : 0;
   const lossPercent = totalStake > 0 ? (totalStake - payout) / totalStake * 100 : 0;
-  const randomBytes = crypto.getRandomValues(new Uint8Array(32));
-  const viewKey = btoa(String.fromCharCode(...randomBytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+  const viewKey = newViewKey();
   return {
     id: crypto.randomUUID(), viewKey, requestHash, cached: false, createdAt: new Date().toISOString(),
     payout, totalStake, totalNonBonusStake, profit, profitPercent, lossPercent,
@@ -357,4 +350,8 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
     matches: request.matches.map((match) => ({ ...match, events: match.events.map((event) => ({ ...event })), outcomeNames: match.outcomeNames ? [...match.outcomeNames] : undefined })),
     profitability: best.arbitrageMultiplier, slips,
   };
+}
+
+export function newViewKey(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
 }

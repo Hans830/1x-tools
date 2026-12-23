@@ -1,7 +1,7 @@
 import type { SlipResult } from './api';
 
 type Slip = SlipResult['slips'][number];
-const cents = (n: number) => Math.round(n * 100) / 100;
+const cents = (n: number) => n;
 
 // Match display names are also the settlement keys. IDs may differ across saved sets.
 export function slipEventKey(slip: Slip): string {

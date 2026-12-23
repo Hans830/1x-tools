@@ -1,3 +1,4 @@
+import {stakeText, stakeCopy} from '../stakeDisplay';
 import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent} from 'react';
 import {
     cacheSlipSet,
@@ -10,7 +11,7 @@ import {
 } from '../api';
 import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localStore';
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
-import {generateSlipSet, validateMatchInputs} from '../domain';
+import {generateSlipSet, validateMatchInputs, newViewKey} from '../domain';
 import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
 
 import {evaluateMathExpression} from '../math';
@@ -76,7 +77,7 @@ const DEFAULT_PARAMS: ParamSettings = {
 const DAY_MS = 86_400_000;
 const ARCHIVE_AFTER_DAYS = 30;
 const DRAFT_TTL_DAYS = 30;
-const TEMPLATE_TTL_DAYS = 7;
+
 const NO_MATCH_SCORE = 99;
 
 /* ==========================================================================
@@ -111,7 +112,7 @@ function formatOutcome(name: string): string {
 }
 
 function cents(value: number): number {
-    return Math.round((value + Number.EPSILON) * 100) / 100;
+    return value;
 }
 
 /* ==========================================================================
@@ -202,18 +203,21 @@ function applyTeamChoice(match: MatchInput, side: 'home' | 'away', team: TeamInf
  * 4. Match sharing tokens
  * ======================================================================== */
 
-function encodeMatchToken(matches: MatchInput[]): string {
-    const bytes = new TextEncoder().encode(JSON.stringify(matches));
+async function encodeMatchToken(matches: MatchInput[]): Promise<string> {
+    const stream = new Blob([JSON.stringify(matches)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     let binary = '';
     bytes.forEach(byte => binary += String.fromCharCode(byte));
-    return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    return 'z.' + btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
-function decodeMatchToken(token: string): MatchInput[] {
-    const normalized = token.replaceAll('-', '+').replaceAll('_', '/');
+async function decodeMatchToken(token: string): Promise<MatchInput[]> {
+    const compressed = token.startsWith('z.');
+    const normalized = (compressed ? token.slice(2) : token).replaceAll('-', '+').replaceAll('_', '/');
     const binary = atob(normalized + '='.repeat((4 - normalized.length % 4) % 4));
     const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    const text = compressed ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(text);
     const invalid = !Array.isArray(parsed) || parsed.length > 100
         || parsed.some(m => !m || typeof m.home !== 'string' || typeof m.away !== 'string' || !Array.isArray(m.events));
     if (invalid) throw new Error('This match share token is invalid.');
@@ -240,7 +244,7 @@ function flowStake(entries: FlowEntry[]): number {
 
 function amountToReach(payout: number, multiplier: number, bonus: number): string {
     const raw = payout / (multiplier * bonus);
-    return Math.max(0, Math.ceil((raw - 1e-10) * 100) / 100).toFixed(2);
+    return String(Math.max(0, raw));
 }
 
 type SettlementStatus = 'WON' | 'LOST' | 'PENDING';
@@ -314,7 +318,7 @@ function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
     }))));
     return {
         id: crypto.randomUUID(),
-        viewKey: crypto.randomUUID(),
+        viewKey: newViewKey(),
         requestHash: results.map(r => r.requestHash).join('.'),
         cached: false,
         createdAt: nowIso(),
@@ -685,7 +689,7 @@ function FlowCompactBar({slip, entries, remainingPayout, editable, onShow, onDel
         <button type="button" className="calculator-open" onClick={onShow}>Show flow</button>
         <button type="button" className="calculator-open" disabled={!editable} onClick={onDelete}>Delete flow</button>
         <span className="flow-summary-text">
-            Payout {money(paid)} · Stake {money(staked)} · Relative {staked ? (paid / staked).toFixed(3) : '—'}
+            Payout {money(paid)} · Stake {stakeText(staked)} · Relative {staked ? (paid / staked).toFixed(3) : '—'}
         </span>
     </div>;
 }
@@ -698,7 +702,7 @@ function FlowEntriesList({entries, bonus, editable, onUndo}: {
 }): JSX.Element {
     return <ol className="flow-entries">{entries.map((entry, index) => <li
         key={`${index}-${entry.multiplier}-${entry.amount}`}>
-        <span>{money(entry.amount)} at {formatMultiplier(entry.multiplier)}×{bonus > 1 ? ` · effective ${money(entry.amount * bonus)}` : ''}</span>
+        <span>{stakeText(entry.amount)} at {formatMultiplier(entry.multiplier)}×{bonus > 1 ? ` · effective ${stakeText(entry.amount * bonus)}` : ''}</span>
         <strong>{money(cents(entry.amount * entry.multiplier * bonus))} payout</strong>
         {editable &&
             <button type="button" title="Remove this recorded stake" onClick={() => onUndo(index)}>Undo</button>}
@@ -728,7 +732,7 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
 
                 <span className="flow-summary-text">
                 Payout {money(slip.payout - remainingPayout)}
-                    {' · '}Stake {money(flowStake(entries))}
+                    {' · '}Stake {stakeText(flowStake(entries))}
             </span>
             </div>
 
@@ -794,13 +798,13 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
                                        flow.recordStake();
                                    }
                                }}/>
-                        {flow.stakeValue !== null && <small className="calc-preview">= {money(flow.stakeValue)}</small>}
+                        {flow.stakeValue !== null && <small className="calc-preview">= {stakeText(flow.stakeValue)}</small>}
                     </div>
                 </label>
             </div>
             <div className={`flow-remaining ${remainingPayout < 0 ? 'over-target' : ''}`}>
                 <span>Payout remaining</span><strong>{money(remainingPayout)}</strong>
-                <small>Stake needed at this multiplier: {money(flow.requiredStake)}</small>
+                <small>Stake needed at this multiplier: {stakeText(flow.requiredStake)}</small>
             </div>
             {bonus > 1 && <p className="muted compact flow-bonus-note">
                 Each amount entered is multiplied by the {bonus.toFixed(2)} accumulator bonus before calculating its
@@ -990,8 +994,8 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
         </div>
         <div className="summary-grid">
             <div><span>Total payout</span><strong>{money(result.payout)}</strong></div>
-            <div><span>Total stake</span><strong>{money(result.totalStake)}</strong></div>
-            <div><span>Stake excluding bonus</span><strong>{money(result.totalNonBonusStake)}</strong></div>
+            <div><span>Total stake</span><strong>{stakeText(result.totalStake)}</strong></div>
+            <div><span>Stake excluding bonus</span><strong>{stakeText(result.totalNonBonusStake)}</strong></div>
             <div><span>Profit</span><strong>{money(result.profit)}</strong></div>
             <div><span>Profit / stake without bonus</span><strong>{profitPercent.toFixed(2)}%</strong></div>
             <div>
@@ -1049,8 +1053,8 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
             </button>
         )}
         <div className="slip-financials">
-            <span>Stake <strong>{money(slip.stake)}</strong>
-                {bonus && <small>{(slip.baseStake ?? slip.stake).toFixed(4)} × {bonus.toFixed(2)}</small>}</span>
+            <span>Stake <strong>{stakeText(slip.stake)}</strong>
+                {bonus && <small>{stakeText(slip.baseStake ?? slip.stake)} × {bonus.toFixed(2)}</small>}</span>
             <span>Payout <strong>{money(slip.payout)}</strong>
                 {bonus && <small>{money(slip.basePayout ?? slip.payout)} × {bonus.toFixed(2)}</small>}</span>
         </div>
@@ -1504,8 +1508,7 @@ function useLocalHistory() {
         const kinds = ['slip-set', 'slip-draft', 'match-template'];
         const records = (await allRecords()).filter((r) => kinds.includes(r.kind)) as SetRecord[];
         const expired = (r: SetRecord): boolean =>
-            (r.kind === 'slip-draft' && isOlderThan(r.updatedAt, DRAFT_TTL_DAYS))
-            || (r.kind === 'match-template' && isOlderThan(r.createdAt, TEMPLATE_TTL_DAYS));
+            (r.kind === 'slip-draft' && isOlderThan(r.updatedAt, DRAFT_TTL_DAYS));
         for (const record of records.filter(expired)) await deleteRecord(record.id);
         setHistory(records.filter((r) => !expired(r)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
     }, []);
@@ -1646,7 +1649,7 @@ function useMatchTemplateAutosave(enabled: boolean, matches: MatchInput[], refre
                         kind: 'match-template',
                         createdAt: records.find(r => r.id === id)?.createdAt ?? ts,
                         updatedAt: ts,
-                        localOnly: true,
+                        localOnly: false,
                         payload: match
                     });
                 }
@@ -1669,8 +1672,9 @@ function useSharedMatchImport(args: {
         if (!loaded) return;
         const token = new URLSearchParams(location.search).get('matches');
         if (!token) return;
+        void (async () => {
         try {
-            const imported = decodeMatchToken(token);
+            const imported = await decodeMatchToken(token);
             addMatches(imported);
             if (!creating) startImportedDraft(imported);
             say('Shared matches added to your current selection.');
@@ -1680,6 +1684,7 @@ function useSharedMatchImport(args: {
         const url = new URL(location.href);
         url.searchParams.delete('matches');
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        })();
     }, [loaded]);
 }
 
@@ -2047,7 +2052,7 @@ function useSetLibrary(args: {
             return;
         }
         try {
-            await navigator.clipboard.writeText(amounts.map(value => String(Number(value.toFixed(2)))).join(', '));
+            await navigator.clipboard.writeText(amounts.map(value => stakeCopy(value)).join(', '));
             say(`Copied ${amounts.length} placed stake amount${amounts.length === 1 ? '' : 's'} in slip order.`);
         } catch {
             say('Clipboard access failed. Allow clipboard access and try again.', true);
@@ -2076,6 +2081,13 @@ function SetFilters({filters}: {filters: ReturnType<typeof useSetLibrary>['filte
         filters.setCreatedTo(today);
     };
 
+    const selectTwoDays = (): void => {
+        const today = new Date();
+        const yesterday = new Date(today);
+        yesterday.setDate(today.getDate() - 1);
+        filters.setCreatedFrom(localDate(yesterday));
+        filters.setCreatedTo(localDate(today));
+    };
     const selectMonth = (): void => {
         const now = new Date();
         const first = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -2088,6 +2100,7 @@ function SetFilters({filters}: {filters: ReturnType<typeof useSetLibrary>['filte
     return <div className="slip-set-filters">
         <div className="date-filter-shortcuts">
             <button type="button" onClick={selectToday}>Today</button>
+            <button type="button" onClick={selectTwoDays}>Last two days</button>
             <button type="button" onClick={selectMonth}>This month</button>
         </div>
 
@@ -2244,7 +2257,7 @@ function SetListCard({
             <span className={`status-tag ${status}`}>{label}</span>
             {combinedCount > 1 && <span className="status-tag combined-tag">Combined · {combinedCount} sets</span>}
             <small>Created {new Date(record.createdAt).toLocaleString()}</small>
-            {slipResult && <small>Payout {money(slipResult.payout)} · Stake {money(slipResult.totalStake)}</small>}
+            {slipResult && <small>Payout {money(slipResult.payout)} · Stake {stakeText(slipResult.totalStake)}</small>}
         </summary>
         <SetCardActions record={record} slipResult={slipResult} archived={status === 'archived'}
                         shareOpen={library.shareId === record.id} library={library}/>
@@ -2357,9 +2370,10 @@ function MatchToolbar({matches, setMatches, onCopy, say}: {
     const [tokenInput, setTokenInput] = useState('');
     const setSelectedForAll = (selectedForSlip: boolean): void =>
         setMatches(current => current.map(m => ({...m, selectedForSlip})));
-    const addSharedMatches = (): void => {
+    const addSharedMatches = async (): Promise<void> => {
         try {
-            setMatches(cur => [...cur, ...decodeMatchToken(tokenInput.trim())]);
+            const imported = await decodeMatchToken(tokenInput.trim());
+            setMatches(cur => [...cur, ...imported]);
             setTokenInput('');
             say('Shared matches added.');
         } catch (e) {
@@ -2372,9 +2386,9 @@ function MatchToolbar({matches, setMatches, onCopy, say}: {
         <div className="share-menu-wrap">
             <button type="button" onClick={() => setShareOpen(v => !v)}>Share matches</button>
             {shareOpen && <div className="share-menu">
-                <button onClick={() => onCopy(encodeMatchToken(matches))}>Copy token</button>
+                <button onClick={() => void encodeMatchToken(matches).then(onCopy).catch(e => say(errorMessage(e), true))}>Copy token</button>
                 <button
-                    onClick={() => onCopy(`${location.origin}${location.pathname}?matches=${encodeURIComponent(encodeMatchToken(matches))}#slips`)}>Copy
+                    onClick={() => void encodeMatchToken(matches).then(token => onCopy(`${location.origin}${location.pathname}?matches=${encodeURIComponent(token)}#slips`)).catch(e => say(errorMessage(e), true))}>Copy
                     link
                 </button>
             </div>}
@@ -2382,20 +2396,6 @@ function MatchToolbar({matches, setMatches, onCopy, say}: {
         <input value={tokenInput} onChange={e => setTokenInput(e.target.value)} placeholder="Paste match token"/>
         <button type="button" onClick={addSharedMatches}>Add shared matches</button>
     </div>;
-}
-
-function MatchLoader({history, onLoad}: { history: SetRecord[]; onLoad: (match: MatchInput) => void }): JSX.Element {
-    const templates = history.filter(h => h.kind === 'match-template');
-    return <select value="" aria-label="Load saved match" onChange={e => {
-        const item = history.find(h => h.id === e.target.value);
-        if (item) onLoad({...(item.payload as unknown as MatchInput), id: crypto.randomUUID()});
-    }}>
-        <option value="">Load match…</option>
-        {templates.map(h => {
-            const m = h.payload as unknown as MatchInput;
-            return <option key={h.id} value={h.id}>{m.home || 'Home'} vs {m.away || 'Away'}</option>;
-        })}
-    </select>;
 }
 
 function TeamManager({teams, sports, onSave}: {teams: TeamInfo[]; sports: SportInfo[]; onSave: (teams: TeamInfo[]) => void}): JSX.Element {
@@ -2422,12 +2422,11 @@ function TeamManager({teams, sports, onSave}: {teams: TeamInfo[]; sports: SportI
     </details>;
 }
 
-function MatchesSection({matches, setMatches, teams, sports, history, onCreateTeam, onCopy, say}: {
+function MatchesSection({matches, setMatches, teams, sports, onCreateTeam, onCopy, say}: {
     matches: MatchInput[];
     setMatches: (updater: (current: MatchInput[]) => MatchInput[]) => void;
     teams: TeamInfo[];
     sports: SportInfo[];
-    history: SetRecord[];
     onCreateTeam: (team: TeamInfo) => void;
     onCopy: (value: string) => void;
     say: (message: string, error?: boolean) => void;
@@ -2449,7 +2448,6 @@ function MatchesSection({matches, setMatches, teams, sports, history, onCreateTe
                                                 onChange={(v) => setMatches(cur => cur.map((x, j) => j === i ? v : x))}
                                                 onRemove={() => setMatches(cur => cur.filter((_, j) => j !== i))}/>)}
             <div className="match-add-tools">
-                <MatchLoader history={history} onLoad={(match) => setMatches(cur => [...cur, match])}/>
                 <button className="secondary-action add-match" onClick={() => setMatches(cur => [...cur, newMatch()])}>＋
                     Add match
                 </button>
@@ -2542,6 +2540,12 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
 
 export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: SlipResult) => void }): JSX.Element {
     const {status, isError, say} = useStatusMessage();
+    const [, refreshStakeDisplay] = useState(0);
+    useEffect(() => {
+        const update = () => refreshStakeDisplay(n => n + 1);
+        window.addEventListener('stake-display-changed', update);
+        return () => window.removeEventListener('stake-display-changed', update);
+    }, []);
     const syncStatus = useBackgroundSync();
     const {history, refresh} = useLocalHistory();
     const catalog = useCatalog((message) => say(message, true));
@@ -2572,7 +2576,7 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                             builder.setMatches(current => current.map(x => matchKey(x) === matchKey(m) ? {...x, multiplierText: text, events: parseMultipliers(text, outcomeNames(x))} : x));
                         }}/></label>)}
                 </section> : <MatchesSection matches={builder.matches} setMatches={builder.setMatches}
-                                teams={catalog.teams} sports={catalog.sports} history={history}
+                                teams={catalog.teams} sports={catalog.sports}
                                 onCreateTeam={catalog.saveTeam}
                                 onCopy={(value) => void library.copyShare(value)} say={say}/>}
                 <SlipSettingsPanel builder={builder}/>

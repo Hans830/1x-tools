@@ -94,7 +94,7 @@ public class BetApiController {
         for (JsonNode record : records) {
             String id = requiredText(record, "id");
             String kind = requiredText(record, "kind");
-            if (!List.of("slip-set", "match-results", "calculator", "teams", "sports").contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Match drafts stay on the device.");
+            if (!List.of("slip-set", "match-results", "calculator", "teams", "sports", "match-template").contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Unsupported record type.");
             Instant createdAt = Instant.parse(requiredText(record, "createdAt"));
             Instant updatedAt = Instant.parse(requiredText(record, "updatedAt"));
             JsonNode payload = record.path("payload");

@@ -6,7 +6,7 @@ const MAX_EXPANDED_BYTES = 50 * 1024 * 1024;
 const MAX_RECORDS_PER_BATCH = 100;
 const now = (): string => new Date().toISOString();
 const uuid = (): string => crypto.randomUUID();
-const syncable = (record: LocalRecord): boolean => !record.localOnly && record.id !== 'matches-current';
+const syncable = (record: LocalRecord): boolean => (!record.localOnly || record.kind === 'match-template') && record.id !== 'matches-current';
 
 function clientId(): string {
   const key = `bet:client-id:${localStorage.getItem('bet:active-account') ?? 'anonymous'}`;

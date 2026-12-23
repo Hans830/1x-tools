@@ -105,7 +105,7 @@ function canonical(value: unknown): string {
 }
 
 export async function slipRequestHash(request: SlipRequest, nonce?: string): Promise<string> {
-  return sha256Hex(canonical({ generationVersion: 2, request, nonce }));
+  return sha256Hex(canonical({ generationVersion: 3, request, nonce }));
 }
 
 export async function findCachedSlipSet(hash: string): Promise<{ result: SlipResult | null; storedOnServer: boolean }> {
