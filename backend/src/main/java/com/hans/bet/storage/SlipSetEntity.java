@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "bet_slip_sets", uniqueConstraints = {
+@Table(name = "bet_slip_sets", indexes = @Index(name = "idx_bet_slip_sets_owner_id", columnList = "owner_id, created_at"), uniqueConstraints = {
         @UniqueConstraint(name = "uq_slip_set_request_hash", columnNames = "request_hash"),
         @UniqueConstraint(name = "uq_slip_set_view_key", columnNames = "view_key")
 })
@@ -17,9 +17,6 @@ public class SlipSetEntity {
     @Column(name = "response_json", nullable = false, columnDefinition = "text") private String responseJson;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     protected SlipSetEntity() {}
-    public SlipSetEntity(String id, String requestHash, String viewKey, String requestJson, String responseJson, Instant createdAt) {
-        this(id, requestHash, viewKey, requestJson, responseJson, createdAt, null);
-    }
     public SlipSetEntity(String id, String requestHash, String viewKey, String requestJson, String responseJson, Instant createdAt, String ownerId) {
         this.id = id; this.requestHash = requestHash; this.viewKey = viewKey;
         this.requestJson = requestJson; this.responseJson = responseJson; this.createdAt = createdAt;

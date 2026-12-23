@@ -1,7 +1,6 @@
 import type { SlipResult } from './api';
 
 type Slip = SlipResult['slips'][number];
-const cents = (n: number) => n;
 
 // Match display names are also the settlement keys. IDs may differ across saved sets.
 export function slipEventKey(slip: Slip): string {
@@ -19,8 +18,8 @@ export function mergeIdenticalSlips(slips: Slip[]): { slips: Slip[]; merged: boo
   const result = [...groups.values()].map((group, index): Slip => {
     const first = group[0]!;
     if (group.length === 1) return { ...first, index };
-    const stake = cents(group.reduce((n, s) => n + s.stake, 0));
-    const payout = cents(group.reduce((n, s) => n + s.payout, 0));
+    const stake = group.reduce((n, s) => n + s.stake, 0);
+    const payout = group.reduce((n, s) => n + s.payout, 0);
     const multiplier = stake ? group.reduce((n,s) => n + s.stake * s.multiplier, 0) / stake : first.multiplier;
     // Convert recorded flow odds to effective odds, because the merged ticket
     // can represent different accumulator bonuses and quoted prices.

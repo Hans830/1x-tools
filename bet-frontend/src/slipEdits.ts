@@ -5,10 +5,7 @@ import { compileRanking } from './formula/FormulaEvaluator';
 type Slip = SlipResult['slips'][number];
 export type SlipEvent = Slip['events'][number];
 type Policy = Pick<SlipRequest, 'method' | 'amount' | 'minimumMultiplier'>;
-const round2 = (n: number) => n;
-const floor2 = (n: number) => n;
 const floor3 = (n: number) => Math.floor(n * 1000 + 1e-8) / 1000;
-const ceil2 = (n: number) => n;
 export const canEditSlip = (s: Slip) => !s.placed && !s.flowEntries?.length;
 const product = (events: SlipEvent[]) => [...events].sort((a,b) => a.match.localeCompare(b.match) || a.event.localeCompare(b.event)).reduce((n, e) => floor3(n * e.multiplier), 1);
 const ordinaryEvents = (slip: Slip) => slip.events.filter(e => !e.bonusMatch);
@@ -20,10 +17,10 @@ export function priceSlip(slip: Slip, stake: number): Slip {
   const accumulator = ordinary.length >= 3 && !slip.bonusSlip ? 1.03 : 1;
   const aside = slip.events.filter(e => e.bonusMatch).reduce((n, e) => n * e.multiplier, 1);
   const multiplier = floor3(stakeOdds(slip) * aside);
-  return { ...slip, multiplier, stake, payout: floor2(stake * multiplier),
+  return { ...slip, multiplier, stake, payout: stake * multiplier,
     accumulatorBonus: accumulator > 1 ? accumulator : undefined,
     baseStake: accumulator > 1 ? stake / accumulator : undefined,
-    basePayout: accumulator > 1 ? floor2(stake * product(ordinary) * aside) : undefined,
+    basePayout: accumulator > 1 ? stake * product(ordinary) * aside : undefined,
     flowMultiplier: undefined };
 }
 
@@ -82,7 +79,7 @@ function restakeGroup(slips: Slip[], plan: StakePlan, indices: Set<number>): Sli
   const anchor = group.find(s => s.bonusSlip);
   if (plan.method === 'Bonus') {
     if (!anchor) throw new Error('Choose a bonus slip first.');
-    const anchorStake = indices.has(anchor.index) ? ceil2(plan.amount) : anchor.stake;
+    const anchorStake = indices.has(anchor.index) ? plan.amount : anchor.stake;
     target = stakeOdds(anchor) * anchorStake;
   } else if (plan.method === 'Total') {
     const budget = plan.amount - fixed.reduce((sum,s) => sum + s.stake,0);
@@ -90,22 +87,22 @@ function restakeGroup(slips: Slip[], plan: StakePlan, indices: Set<number>): Sli
     target = budget / mutable.reduce((sum,s) => sum + 1 / stakeOdds(s),0);
   } else target = plan.amount;
   const repriced = new Map(mutable.map(s => [s.index, priceSlip(s,
-    plan.method === 'Bonus' && s === anchor ? ceil2(plan.amount) : ceil2(target / stakeOdds(s)))]));
+    plan.method === 'Bonus' && s === anchor ? plan.amount : target / stakeOdds(s))]));
   return slips.map(s => repriced.get(s.index) ?? s);
 }
 
 export function refreshEditedTotals(result: SlipResult, slips: Slip[], matches = result.matches): SlipResult {
-  const totalStake = round2(slips.reduce((n,s) => n + s.stake,0));
+  const totalStake = slips.reduce((n,s) => n + s.stake,0);
   const plans = result.stakePlans ?? [];
   const bonusPlans = plans.filter(p => p.method === 'Bonus');
-  const totalBonusAmount = round2(bonusPlans.reduce((n,p) => n + (slips.find(s => s.stakePlanId === p.id && s.bonusSlip)?.stake ?? 0), 0));
-  const totalNonBonusStake = round2(totalStake - totalBonusAmount);
+  const totalBonusAmount = bonusPlans.reduce((n,p) => n + (slips.find(s => s.stakePlanId === p.id && s.bonusSlip)?.stake ?? 0), 0);
+  const totalNonBonusStake = totalStake - totalBonusAmount;
   // Same conservative minimum-ticket payout convention as generation, per original parameter group.
-  const payout = round2(plans.reduce((n,p) => {
+  const payout = plans.reduce((n,p) => {
     const group = slips.filter(s => s.stakePlanId === p.id);
     return n + (group.length ? Math.min(...group.map(s => s.payout)) : 0);
-  },0));
-  const profit = round2(payout - totalNonBonusStake);
+  },0);
+  const profit = payout - totalNonBonusStake;
   return refreshFilterOutput({ ...result, slips, matches, manuallyEdited: true, cached: false,
     totalStake, totalNonBonusStake, payout, profit,
     profitability: totalStake ? payout / totalStake : 0,

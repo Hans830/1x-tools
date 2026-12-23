@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "synced_client_data", uniqueConstraints =
+@Table(name = "synced_client_data", indexes = @Index(name = "idx_synced_client_data_updated_at", columnList = "updated_at"), uniqueConstraints =
         @UniqueConstraint(name = "uq_client_record", columnNames = {"client_id", "record_id"}))
 public class SyncRecordEntity {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;

@@ -11,11 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 public interface UserAccountRepository extends JpaRepository<UserAccountEntity, String> {
     Optional<UserAccountEntity> findByUsernameIgnoreCase(String username);
     Optional<UserAccountEntity> findByAuthSubject(String authSubject);
-    boolean existsByUsernameIgnoreCase(String username);
     List<UserAccountEntity> findAllByOrderByCreatedAtDesc();
 
     @Modifying
     @Transactional
-    @Query("update UserAccountEntity account set account.passwordHash = :sentinel")
+    @Query("update UserAccountEntity account set account.passwordHash = :sentinel where account.passwordHash <> :sentinel")
     int retireLocalPasswordHashes(@Param("sentinel") String sentinel);
 }

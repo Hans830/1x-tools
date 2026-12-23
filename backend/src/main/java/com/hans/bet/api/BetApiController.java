@@ -28,11 +28,17 @@ import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
 @RestController
 @RequestMapping("/api")
 public class BetApiController {
+    private static final Set<String> SYNC_KINDS = Set.of(
+            "slip-set", "match-results", "calculator", "teams", "sports", "match-template");
     private final SyncRecordRepository syncRecords;
     private final SlipSetRepository slipSets;
     private final SlipSetViewKeyRepository slipSetViewKeys;
@@ -87,14 +93,14 @@ public class BetApiController {
         byte[] expanded = body;
         if ("gzip".equalsIgnoreCase(encoding)) expanded = expandGzip(body);
         JsonNode root = mapper.readTree(expanded);
-            String clientId = owner.getId() + ":" + requiredText(root, "clientId");
+        String clientId = owner.getId() + ":" + requiredText(root, "clientId");
         JsonNode records = root.path("records");
         if (!records.isArray()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "records must be an array.");
         List<String> accepted = new ArrayList<>();
         for (JsonNode record : records) {
             String id = requiredText(record, "id");
             String kind = requiredText(record, "kind");
-            if (!List.of("slip-set", "match-results", "calculator", "teams", "sports", "match-template").contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Unsupported record type.");
+            if (!SYNC_KINDS.contains(kind)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sync record kind. Unsupported record type.");
             Instant createdAt = Instant.parse(requiredText(record, "createdAt"));
             Instant updatedAt = Instant.parse(requiredText(record, "updatedAt"));
             JsonNode payload = record.path("payload");
@@ -139,18 +145,21 @@ public class BetApiController {
     public List<JsonNode> sets(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
                                jakarta.servlet.http.HttpServletRequest request) throws IOException {
         UserAccountEntity owner = auth.requireAccount(request);
-        Instant start = from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant end = to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        return slipSets.findAllByOwnerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(owner.getId(), start, end)
+        var range = DateRange.utc(from, to);
+        return slipSets.findAllByOwnerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(owner.getId(), range.start(), range.end())
                 .stream().map(this::editableResult).toList();
     }
 
     @GetMapping("/sets/{id}")
     public JsonNode savedSet(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) throws IOException {
         UserAccountEntity owner = auth.requireAccount(request);
-        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        SlipSetEntity entity = ownedSet(id, owner);
         return editableResult(entity);
+    }
+
+    private SlipSetEntity ownedSet(String id, UserAccountEntity owner) {
+        return slipSets.findByIdAndOwnerId(id, owner.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
     }
 
     private JsonNode editableResult(SlipSetEntity entity) {
@@ -173,8 +182,7 @@ public class BetApiController {
     @Transactional
     public void deleteSet(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) {
         UserAccountEntity owner = auth.requireAccount(request);
-        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        SlipSetEntity entity = ownedSet(id, owner);
         String oldViewKey = entity.getViewKey();
         String requestHash = entity.getRequestHash();
         slipSetViewKeys.deleteAllBySlipSetId(id);
@@ -188,8 +196,8 @@ public class BetApiController {
     public JsonNode catalog(@PathVariable String kind, jakarta.servlet.http.HttpServletRequest request) throws IOException {
         if (!List.of("teams", "sports").contains(kind)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog not found.");
         UserAccountEntity owner = auth.requireAccount(request);
-        return syncRecords.findAllByClientIdStartingWithAndKindOrderByUpdatedAtDesc(owner.getId() + ":", kind)
-                .stream().findFirst().map(record -> readJson(record.getPayload()))
+        return syncRecords.findFirstByClientIdStartingWithAndKindOrderByUpdatedAtDescIdDesc(owner.getId() + ":", kind)
+                .map(record -> readJson(record.getPayload()))
                 .orElseGet(() -> mapper.createArrayNode());
     }
 
@@ -197,8 +205,7 @@ public class BetApiController {
     @Transactional
     public JsonNode updateSet(@PathVariable String id, @RequestBody JsonNode result, jakarta.servlet.http.HttpServletRequest request) throws IOException {
         UserAccountEntity owner = auth.requireAccount(request);
-        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        SlipSetEntity entity = ownedSet(id, owner);
         JsonNode current = mapper.readTree(entity.getResponseJson());
         if (current.path("locked").asBoolean(false)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This slip set is locked.");
         if (!requiredText(result, "requestHash").equals(current.path("requestHash").asText())) {
@@ -215,8 +222,7 @@ public class BetApiController {
     @Transactional
     public JsonNode lockSet(@PathVariable String id, @RequestBody LockRequest lock, jakarta.servlet.http.HttpServletRequest request) throws IOException {
         UserAccountEntity owner = auth.requireAccount(request);
-        SlipSetEntity entity = slipSets.findById(id).filter(saved -> owner.getId().equals(saved.getOwnerId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slip set not found."));
+        SlipSetEntity entity = ownedSet(id, owner);
         var result = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(entity.getResponseJson());
         result.put("locked", lock.locked());
         entity.updateResponse(mapper.writeValueAsString(result));
@@ -237,31 +243,49 @@ public class BetApiController {
     public List<AdminSetView> adminSets(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
                                        jakarta.servlet.http.HttpServletRequest request) throws IOException {
         requireAdmin(request);
-        Instant start = from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant end = to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        return slipSets.findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(start, end).stream()
-                .map(entity -> new AdminSetView(entity.getOwnerId() == null ? "legacy" : users.findById(entity.getOwnerId()).map(UserAccountEntity::getUsername).orElse("unknown"), readJson(entity.getResponseJson())))
-                .toList();
+        var range = DateRange.utc(from, to);
+        var sets = slipSets.findAllByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(range.start(), range.end());
+        var names = ownerNames(sets.stream().map(SlipSetEntity::getOwnerId).toList());
+        return sets.stream().map(entity -> new AdminSetView(entity.getOwnerId() == null ? "legacy" :
+                names.getOrDefault(entity.getOwnerId(), "unknown"), readJson(entity.getResponseJson()))).toList();
+    }
+
+    private Map<String, String> ownerNames(List<String> ids) {
+        var unique = ids.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        return users.findAllById(unique).stream().collect(Collectors.toMap(
+                UserAccountEntity::getId, UserAccountEntity::getUsername));
+    }
+
+    private static String recordOwner(SyncRecordEntity record) {
+        return record.getClientId().split(":", 2)[0];
     }
 
     @GetMapping("/admin/records")
     public List<AdminRecordView> adminRecords(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
                                                jakarta.servlet.http.HttpServletRequest request) throws IOException {
         requireAdmin(request);
-        Instant start = from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant end = to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        return syncRecords.findAllByUpdatedAtGreaterThanEqualAndUpdatedAtLessThanOrderByUpdatedAtDesc(start, end).stream()
-                .map(record -> {
-                    String ownerId = record.getClientId().split(":", 2)[0];
-                    String ownerUsername = users.findById(ownerId).map(UserAccountEntity::getUsername).orElse("legacy");
-                    return new AdminRecordView(ownerUsername, record.getRecordId(), record.getKind(), record.getCreatedAt(), record.getUpdatedAt(), readJson(record.getPayload()));
-                }).toList();
+        var range = DateRange.utc(from, to);
+        var records = syncRecords.findAllByUpdatedAtGreaterThanEqualAndUpdatedAtLessThanOrderByUpdatedAtDesc(range.start(), range.end());
+        var names = ownerNames(records.stream().map(BetApiController::recordOwner).toList());
+        return records.stream().map(record -> {
+            String ownerUsername = names.getOrDefault(recordOwner(record), "legacy");
+            return new AdminRecordView(ownerUsername, record.getRecordId(), record.getKind(),
+                    record.getCreatedAt(), record.getUpdatedAt(), readJson(record.getPayload()));
+        }).toList();
     }
 
     private UserAccountEntity requireAdmin(jakarta.servlet.http.HttpServletRequest request) {
         UserAccountEntity user = auth.requireAccount(request);
         if (!"ADMIN".equals(user.getRole())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access required.");
         return user;
+    }
+
+    private record DateRange(Instant start, Instant end) {
+        static DateRange utc(LocalDate from, LocalDate to) {
+            return new DateRange(
+                    from == null ? Instant.EPOCH : from.atStartOfDay().toInstant(ZoneOffset.UTC),
+                    to == null ? Instant.parse("9999-12-31T23:59:59Z") : to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC));
+        }
     }
 
     public record LockRequest(boolean locked) {}

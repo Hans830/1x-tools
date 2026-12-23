@@ -111,10 +111,6 @@ function formatOutcome(name: string): string {
     return name.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function cents(value: number): number {
-    return value;
-}
-
 /* ==========================================================================
  * 3. Match / multiplier helpers
  * ======================================================================== */
@@ -235,7 +231,7 @@ function accumulatorBonusOf(slip: Slip): number {
 }
 
 function flowPayout(entries: FlowEntry[], bonus: number): number {
-    return entries.reduce((sum, item) => sum + cents(item.amount * item.multiplier * bonus), 0);
+    return entries.reduce((sum, item) => sum + item.amount * item.multiplier * bonus, 0);
 }
 
 function flowStake(entries: FlowEntry[]): number {
@@ -305,7 +301,7 @@ function withSetMetadata(result: SlipResult, requests: SlipRequest[], combinedFr
 }
 
 function uniteResults(results: SlipResult[], request: SlipRequest): SlipResult {
-    const sum = (pick: (item: SlipResult) => number): number => cents(results.reduce((total, item) => total + pick(item), 0));
+    const sum = (pick: (item: SlipResult) => number): number => results.reduce((total, item) => total + pick(item), 0);
     const totalStake = sum(item => item.totalStake);
     const totalNonBonusStake = sum(item => item.totalNonBonusStake);
     const payout = sum(item => item.payout);
@@ -618,7 +614,7 @@ function useFlowPanel(result: SlipResult, slip: Slip, onChange?: (result: SlipRe
     const [multiplier, setMultiplier] = useState(String(slip.flowMultiplier ?? defaultMultiplier));
     const [amount, setAmount] = useState('');
     const entries = slip.flowEntries ?? [];
-    const remainingPayout = cents(slip.payout - flowPayout(entries, bonus));
+    const remainingPayout = slip.payout - flowPayout(entries, bonus);
     const activeDefault = slip.flowMultiplier ?? entries.at(-1)?.multiplier ?? defaultMultiplier;
     const multiplierValue = Number(multiplier);
     const multiplierValid = Number.isFinite(multiplierValue) && multiplierValue > 1;
@@ -649,16 +645,16 @@ function useFlowPanel(result: SlipResult, slip: Slip, onChange?: (result: SlipRe
         if (!multiplierValid || stakeValue === null || stakeValue <= 0) return;
         patchSlip({
             flowMultiplier: multiplierValue,
-            flowEntries: [...entries, {multiplier: multiplierValue, amount: cents(stakeValue)}]
+            flowEntries: [...entries, {multiplier: multiplierValue, amount: stakeValue}]
         });
-        const nextRemaining = cents(remainingPayout - cents(stakeValue * multiplierValue * bonus));
+        const nextRemaining = remainingPayout - stakeValue * multiplierValue * bonus;
         setAmount(amountToReach(nextRemaining, multiplierValue, bonus));
     };
     const removeEntry = (index: number): void => {
         const nextEntries = entries.filter((_, entryIndex) => entryIndex !== index);
         const nextMultiplier = nextEntries.at(-1)?.multiplier ?? defaultMultiplier;
         setMultiplier(String(nextMultiplier));
-        setAmount(amountToReach(cents(slip.payout - flowPayout(nextEntries, bonus)), nextMultiplier, bonus));
+        setAmount(amountToReach(slip.payout - flowPayout(nextEntries, bonus), nextMultiplier, bonus));
         patchSlip({flowMultiplier: nextMultiplier, flowEntries: nextEntries});
     };
     const deleteFlow = (): void => {
@@ -703,7 +699,7 @@ function FlowEntriesList({entries, bonus, editable, onUndo}: {
     return <ol className="flow-entries">{entries.map((entry, index) => <li
         key={`${index}-${entry.multiplier}-${entry.amount}`}>
         <span>{stakeText(entry.amount)} at {formatMultiplier(entry.multiplier)}×{bonus > 1 ? ` · effective ${stakeText(entry.amount * bonus)}` : ''}</span>
-        <strong>{money(cents(entry.amount * entry.multiplier * bonus))} payout</strong>
+        <strong>{money(entry.amount * entry.multiplier * bonus)} payout</strong>
         {editable &&
             <button type="button" title="Remove this recorded stake" onClick={() => onUndo(index)}>Undo</button>}
     </li>)}</ol>;

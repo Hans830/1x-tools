@@ -73,7 +73,7 @@ test('manual summarization only replaces selected slips and restakes by each mod
     if(method==='payout') assert.ok(merged.payout>=99.99);
     if(method==='Total') assert.ok(Math.abs(changed.totalStake-req.amount)<0.1);
     assert.equal(changed.manuallyEdited,true);
-    assert.equal(changed.totalStake,Math.round(changed.slips.reduce((n,s)=>n+s.stake,0)*100)/100);
+    assert.equal(changed.totalStake,changed.slips.reduce((n,s)=>n+s.stake,0));
   }
 });
 test('manual bonus designation shifts the aside event and suppresses accumulator',()=>{

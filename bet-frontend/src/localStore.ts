@@ -13,9 +13,9 @@ let DB_NAME = `${LEGACY_DB_NAME}-anonymous`;
 const STORE = 'records';
 const MAX_RECORDS = Number(import.meta.env.VITE_LOCAL_RECORD_LIMIT ?? 5000);
 
-function db(): Promise<IDBDatabase> {
+function db(name = DB_NAME): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB_NAME, 1);
+    const open = indexedDB.open(name, 1);
     open.onupgradeneeded = () => {
       const database = open.result;
       const store = database.createObjectStore(STORE, { keyPath: 'id' });
@@ -36,16 +36,7 @@ export async function setStorageScope(accountId: string): Promise<void> {
   scopedDatabase.close();
   const migrationKey = 'bet-tools-local-migration-owner';
   if (localStorage.getItem(migrationKey)) return;
-  const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(LEGACY_DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore(STORE, { keyPath: 'id' });
-      store.createIndex('updatedAt', 'updatedAt');
-      store.createIndex('syncedAt', 'syncedAt');
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Could not migrate local data'));
-  });
+  const legacy = await db(LEGACY_DB_NAME);
   const rows = await new Promise<LocalRecord[]>((resolve, reject) => {
     const request = legacy.transaction(STORE, 'readonly').objectStore(STORE).getAll();
     request.onsuccess = () => resolve(request.result as LocalRecord[]);
@@ -143,34 +134,32 @@ export async function markSynced(
     });
 }
 
-export async function pruneRecords(): Promise<number> {
-  const records = await allRecords();
-  if (records.length <= MAX_RECORDS) return 0;
-  const removable = records.filter((r) => r.syncedAt)
-    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-  const remove = removable.slice(0, Math.min(removable.length, records.length - MAX_RECORDS));
-  if (remove.length === 0) return 0;
-  const database = await db();
-  await new Promise<void>((resolve, reject) => {
+// Count and delete in the same transaction so a newly edited record cannot
+// be removed using an old snapshot. Avoid reading payloads below the limit.
+function removeSynced(limit: number): Promise<number> {
+  return db().then(database => new Promise<number>((resolve, reject) => {
     const tx = database.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
-    remove.forEach((r) => store.delete(r.id));
-    tx.oncomplete = () => { database.close(); resolve(); };
-    tx.onerror = () => { database.close(); reject(tx.error ?? new Error('Could not prune local data')); };
-  });
-  return remove.length;
+    const count = store.count();
+    let removed = 0;
+    count.onsuccess = () => {
+      const excess = count.result - limit;
+      if (excess <= 0) return;
+      const request = store.index('updatedAt').openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if ((cursor.value as LocalRecord).syncedAt) {
+          cursor.delete();
+          removed++;
+        }
+        if (removed < excess) cursor.continue();
+      };
+    };
+    tx.oncomplete = () => { database.close(); resolve(removed); };
+    tx.onabort = () => { database.close(); reject(tx.error ?? new Error('Local cleanup aborted')); };
+  }));
 }
 
-export async function clearSynced(): Promise<number> {
-  const records = await allRecords();
-  const synced = records.filter((r) => r.syncedAt);
-  const database = await db();
-  await new Promise<void>((resolve, reject) => {
-    const tx = database.transaction(STORE, 'readwrite');
-    const store = tx.objectStore(STORE);
-    synced.forEach((r) => store.delete(r.id));
-    tx.oncomplete = () => { database.close(); resolve(); };
-    tx.onerror = () => { database.close(); reject(tx.error ?? new Error('Could not clear local history')); };
-  });
-  return synced.length;
-}
+export const pruneRecords = (): Promise<number> => removeSynced(MAX_RECORDS);
+export const clearSynced = (): Promise<number> => removeSynced(0);

@@ -5,7 +5,6 @@ import { summarizeEventRows } from './summarize';
 
 
 export class MatchEvent {
-  readonly mutuallyExclusive = new Set<EventName>();
   constructor(readonly name: EventName) {}
 }
 
@@ -29,23 +28,21 @@ export class Match {
       names.add(key);
       return new MatchEvent(input.name);
     });
-    for (const event of matchEvents) {
-      matchEvents.filter((other) => other !== event).forEach((other) => event.mutuallyExclusive.add(other.name));
-    }
     this.events = eventInputs.map((input, i) => new EventInformation(this, matchEvents[i]!, input.multiplier));
   }
   asString(): string { return `${this.home} vs ${this.away}`; }
 }
 
 export class BetSlip {
+  readonly baseMultiplier: number;
   stake = -1;
   withBonus = false;
   constructor(readonly events: readonly EventInformation[]) {
     if (events.length === 0) throw new Error('A bet slip needs at least one event.');
+    this.baseMultiplier = [...events].sort((a,b) => a.match.asString().localeCompare(b.match.asString()) || a.event.name.localeCompare(b.event.name)).reduce((value, event) => Math.floor(value * event.multiplier * 1000 + 1e-8) / 1000, 1);
   }
   get multiplier(): number {
-    const products = [...this.events].sort((a,b) => a.match.asString().localeCompare(b.match.asString()) || a.event.name.localeCompare(b.event.name)).reduce((value, event) => Math.floor(value * event.multiplier * 1000 + 1e-8) / 1000, 1);
-    return Math.floor(products * (this.events.length >= 3 && !this.withBonus ? 1.03 : 1) * 1000 + 1e-8) / 1000;
+    return Math.floor(this.baseMultiplier * (this.events.length >= 3 && !this.withBonus ? 1.03 : 1) * 1000 + 1e-8) / 1000;
   }
   setStake(value: number): void {
     if (!Number.isFinite(value) || value < 0) throw new Error('Stake must be non-negative.');
@@ -67,15 +64,20 @@ export class BettingSet {
 export class SubsetFactory {
   static orderedSubsetsOfSize<T>(values: readonly T[], size: number): T[][] {
     if (!Number.isInteger(size) || size < 0 || size > values.length) throw new Error('Invalid subset size.');
-    const result: T[][] = [];
-    const visit = (start: number, picked: T[]): void => {
-      if (picked.length === size) { result.push([...picked]); return; }
+    return [...this.subsets(values, size)];
+  }
+
+  static *subsets<T>(values: readonly T[], size: number): Generator<T[]> {
+    const picked: T[] = [];
+    function* visit(start: number): Generator<T[]> {
+      if (picked.length === size) { yield [...picked]; return; }
       for (let i = start; i <= values.length - (size - picked.length); i++) {
-        picked.push(values[i]!); visit(i + 1, picked); picked.pop();
+        picked.push(values[i]!);
+        yield* visit(i + 1);
+        picked.pop();
       }
-    };
-    visit(0, []);
-    return result;
+    }
+    yield* visit(0);
   }
 }
 
@@ -114,8 +116,12 @@ export function validateMatchInputs(inputs: readonly MatchInput[]): Match[] {
 }
 
 function eligibleBonus(set: BettingSet, minimumMultiplier: number): BetSlip | undefined {
-  return set.slips.filter(slip => slip.events.every(event => event.multiplier >= minimumMultiplier))
-    .sort((a, b) => a.multiplier - b.multiplier)[0];
+  let best: BetSlip | undefined;
+  for (const slip of set.slips) {
+    if ((!best || slip.multiplier < best.multiplier) &&
+        slip.events.every(event => event.multiplier >= minimumMultiplier)) best = slip;
+  }
+  return best;
 }
 
 function summarizeSlips(set: BettingSet, reserved: BetSlip): BettingSet {
@@ -171,11 +177,7 @@ function prepareCandidate(
             ? 1.03
             : 1;
 
-    const baseMultiplier = [...slip.events].sort((a,b) => a.match.asString().localeCompare(b.match.asString()) || a.event.name.localeCompare(b.event.name)).reduce(
-        (value, event) =>
-            Math.floor(value * event.multiplier * 1000 + 1e-8) / 1000,
-        1
-    );
+    const baseMultiplier = slip.baseMultiplier;
 
     const bonusEvent = slip === bonusSlip
         ? asideEvent
@@ -243,6 +245,17 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
           .sort((a, b) => a.multiplier - b.multiplier)[0]
       : undefined;
 
+  // Every outcome combination is generated, so check eligibility before
+  // constructing the Cartesian product for each candidate.
+  function* candidates(): Generator<BettingSet> {
+    const requireEligible = request.summarize || request.method === 'Bonus';
+    for (const subset of SubsetFactory.subsets(regular, size)) {
+      if (requireEligible && subset.some(match =>
+          !match.events.some(event => event.multiplier >= request.minimumMultiplier))) continue;
+      yield new BettingSet(ArbitrageMixer.createArbitrageSlips(subset), subset, aside);
+    }
+  }
+
   let prepared: PreparedCandidate;
 
   if (request.rankingFormula) {
@@ -256,26 +269,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
         candidate => evaluator.score({ ...candidate, matches: request.matches, params: request })
     );
 
-    for (const subset of SubsetFactory.orderedSubsetsOfSize(
-        regular, size
-    )) {
-      const candidate = new BettingSet(
-          ArbitrageMixer.createArbitrageSlips(subset),
-          subset,
-          aside
-      );
-
-      if (
-          (request.summarize || request.method === 'Bonus') &&
-          !candidate.slips.some(slip =>
-              slip.events.every(event =>
-                  event.multiplier >= request.minimumMultiplier
-              )
-          )
-      ) {
-        continue;
-      }
-
+    for (const candidate of candidates()) {
       finder.consider(
           prepareCandidate(candidate, request, asideEvent)
       );
@@ -293,21 +287,12 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
 
     let best: BettingSet | null = null;
 
-    for (const subset of SubsetFactory.orderedSubsetsOfSize(
-        regular, size
-    )) {
-      const candidate = new BettingSet(
-          ArbitrageMixer.createArbitrageSlips(subset),
-          subset,
-          aside
-      );
-
-      if ((request.summarize || request.method === 'Bonus') && !eligibleBonus(candidate, request.minimumMultiplier)) continue;
-      if (
-          best === null ||
-          candidate.arbitrageMultiplier > best.arbitrageMultiplier
-      ) {
+    let bestMultiplier = -Infinity;
+    for (const candidate of candidates()) {
+      const multiplier = candidate.arbitrageMultiplier;
+      if (!best || multiplier > bestMultiplier) {
         best = candidate;
+        bestMultiplier = multiplier;
       }
     }
 

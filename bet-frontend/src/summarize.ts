@@ -5,8 +5,7 @@ export interface OutcomeColumn { match: string; outcomes: readonly string[] }
 export interface SelectionEvent { match: string; event: string; multiplier: number; bonusMatch?: boolean }
 
 const signature = (events: readonly SelectionEvent[]): string =>
-  JSON.stringify(events.map(e => [e.match, e.event, e.multiplier, Boolean(e.bonusMatch)])
-    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  JSON.stringify(events.map(e => JSON.stringify([e.match, e.event, e.multiplier, Boolean(e.bonusMatch)])).sort());
 
 export function summarizeEventRows<T extends SelectionEvent>(
   input: readonly (readonly T[])[], columns: readonly OutcomeColumn[]
