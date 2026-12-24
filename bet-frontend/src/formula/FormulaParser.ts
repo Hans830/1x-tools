@@ -1,3 +1,4 @@
+import { highlightColor } from './highlightColor';
 /** A small, read-only expression language. It never executes JavaScript. */
 export type Expr =
   | { kind: 'number'; value: number }
@@ -10,7 +11,8 @@ export type Expr =
 
 export interface Program {
   bindings: { name: string; expression: Expr }[];
-  result: Expr;
+  highlights: { target: Expr; color: string; after: number }[];
+  result?: Expr;
 }
 
 interface Token { text: string; offset: number }
@@ -41,9 +43,36 @@ export class FormulaParser {
     }
     this.tokens.push({ text: '', offset: source.length });
     const bindings: Program['bindings'] = [];
+    const highlights: Program['highlights'] = [];
     const names = new Set<string>();
     while (this.peek() !== 'return') {
-      if (!this.peek()) this.fail('Expected return expression');
+      if (!this.peek()) {
+        if (highlights.length) return { bindings, highlights };
+        this.fail('Expected return expression');
+      }
+      if (this.peek() === 'highlight' && this.tokens[this.index + 1]?.text === '(') {
+        this.take();
+        this.expect('(');
+        const target = this.expression(1);
+        let color = '#2563eb';
+        if (this.accept(',')) {
+          if (this.accept('rgb')) {
+            this.expect('(');
+            const red = this.take(); this.expect(',');
+            const green = this.take(); this.expect(',');
+            const blue = this.take(); this.expect(')');
+            color = highlightColor('rgb(' + [red, green, blue].join(',') + ')');
+          } else {
+            const literal = this.take();
+            if (!literal.startsWith('"')) this.fail('Expected a color string or rgb(r, g, b)');
+            color = highlightColor(JSON.parse(literal) as string);
+          }
+        }
+        this.expect(')');
+        this.accept(';');
+        highlights.push({ target, color, after: bindings.length });
+        continue;
+      }
       this.accept('let');
       const name = this.readName();
       if (reserved.has(name) || names.has(name)) this.fail(`Invalid or repeated variable "${name}"`);
@@ -56,7 +85,7 @@ export class FormulaParser {
     const result = this.expression(1);
     this.accept(';');
     if (this.peek()) this.fail('Unexpected text after return expression');
-    return { bindings, result };
+    return { bindings, highlights, result };
   }
 
   private peek(): string { return this.tokens[this.index]!.text; }

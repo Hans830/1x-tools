@@ -1,3 +1,4 @@
+import { applyFormula } from './slipEdits';
 import type { EventName, MatchInput, SlipRequest, SlipResult } from './api';
 import { compileRanking } from './formula/FormulaEvaluator';
 import { BestSetFinder } from './formula/BestSetFinder';
@@ -258,12 +259,9 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
 
   let prepared: PreparedCandidate;
 
-  if (request.rankingFormula) {
-
-    const formula = request.rankingFormula;
-
-    const evaluator = compileRanking(formula);
-
+  const formula = request.rankingFormula;
+  const evaluator = formula && compileRanking(formula);
+  if (formula && evaluator && !evaluator.visualOnly) {
     const finder = new BestSetFinder<PreparedCandidate>(
         formula.direction,
         candidate => evaluator.score({ ...candidate, matches: request.matches, params: request })
@@ -326,7 +324,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
   const profitPercent = totalNonBonusStake > 0 ? profit / totalNonBonusStake * 100 : 0;
   const lossPercent = totalStake > 0 ? (totalStake - payout) / totalStake * 100 : 0;
   const viewKey = newViewKey();
-  return {
+  return applyFormula({
     id: crypto.randomUUID(), viewKey, requestHash, cached: false, createdAt: new Date().toISOString(),
     payout, totalStake, totalNonBonusStake, profit, profitPercent, lossPercent,
     stakePlans: [{ id: 'primary', method: request.method, amount: request.amount, minimumMultiplier: request.minimumMultiplier }],
@@ -334,7 +332,7 @@ export function generateSlipSet(request: SlipRequest, requestHash: string): Slip
     totalBonusAmount: request.method === 'Bonus' ? actualBonusStake : 0,
     matches: request.matches.map((match) => ({ ...match, events: match.events.map((event) => ({ ...event })), outcomeNames: match.outcomeNames ? [...match.outcomeNames] : undefined })),
     profitability: best.arbitrageMultiplier, slips,
-  };
+  }, request, evaluator);
 }
 
 export function newViewKey(): string {

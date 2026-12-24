@@ -96,11 +96,23 @@ export function FormulaHelp(): JSX.Element {
       <ol style={{ paddingLeft: 20 }}>
         <li>Open Best-set criterion and choose New formula.</li>
         <li>Enter a name and choose Maximize or Minimize.</li>
-        <li>Write a formula ending in a numeric return expression.</li>
+        <li>End with a numeric return to rank sets, or use highlights alone to keep default ranking.</li>
         <li>Select Validate, then Save and select.</li>
         <li>Generate slips. Test on current result checks only the displayed sample.</li>
       </ol>
       <p className="muted">One selected criterion applies to every parameter set in the builder. Formulas do not change the stake allocation rules.</p>
+    </section>
+    <section>
+      <h3>Highlight slips</h3>
+      <p>Use a slip or a collection. Blue is the default. The last matching color wins.
+        Use a variable like longSlips because set is reserved.</p>
+      <CodeBlock text={'longSlips = set.slips.filter(events > 5)\nhighlight(longSlips);\nslip = set.slips.maxBy(stake)\nhighlight(slip, rgb(255, 128, 0));'}/>
+      <p>Use quoted hex, a quoted RGB string or rgb(red, green, blue) with whole numbers from 0 to 255.
+        A missing highlight target colors nothing. A tied maxBy selects the first slip.</p>
+      <CodeBlock text={'highlight(set.slips.filter(slip.bonusSlip), "#16a34a")\nreturn set.profit + set.bonusStake'}/>
+      <p>Place highlights before return. Without a return, the generator uses its default arbitrage ranking
+        and ignores the direction. Each component of a combined set is colored individually.
+        A merged ticket keeps the first available highlight.</p>
     </section>
     <section>
       <h3>Examples</h3>
@@ -176,7 +188,7 @@ export function FormulaHelp(): JSX.Element {
     <section>
       <h3>Invalid or missing values</h3>
       <ul style={{ paddingLeft: 20 }}>
-        <li>Every formula must return a number. Lists, individual slips and conditions cannot be returned as the final score.</li>
+        <li>A return expression must produce a number. Lists, individual slips and conditions cannot be returned as the final score.</li>
         <li>Selections with no match, unavailable ranks, empty averages and division by zero exclude that candidate. An empty sum or count returns zero.</li>
         <li>Equal scores retain the first candidate. Equal slip ranks retain their order.</li>
         <li>Formulas are read-only; loops, arbitrary JavaScript and mutation are not supported.</li>

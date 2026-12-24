@@ -63,7 +63,13 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
     try {
       const evaluator = compileRanking(draft);
       if (!test || !sample) { setStatus('Formula is valid.'); return; }
-      const result = evaluator.score(sample);
+      const {score: result, colors} = evaluator.evaluate(sample);
+      if (evaluator.hasHighlights) {
+        const positions = [...colors.keys()].sort((a,b) => a-b).map(i => i+1);
+        const score = evaluator.visualOnly ? '' : `Score: ${result ?? 'N/A'}. `;
+        setStatus(score + `Highlighted slips (${positions.length}): ${positions.slice(0,30).join(', ') || 'none'}${positions.length > 30 ? '…' : ''}`);
+        return;
+      }
       setStatus(result === null ? 'No score for the current result.' : `Score on current result: ${result}`);
     } catch (error) { setStatus(message(error)); }
   }

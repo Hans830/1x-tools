@@ -1,4 +1,4 @@
-const CACHE = 'bet-tools-shell-v4';
+const CACHE = 'bet-tools-shell-v5';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

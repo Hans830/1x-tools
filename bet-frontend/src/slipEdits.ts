@@ -1,6 +1,6 @@
 import type { SlipResult, SlipRequest, StakePlan, MatchInput } from './api';
 import { summarizeEventRows } from './summarize';
-import { compileRanking } from './formula/FormulaEvaluator';
+import { compileRanking, type FormulaEvaluator } from './formula/FormulaEvaluator';
 
 type Slip = SlipResult['slips'][number];
 export type SlipEvent = Slip['events'][number];
@@ -185,20 +185,30 @@ export function changeSlipEvent(result: SlipResult, index: number, event: SlipEv
   return refreshEditedTotals(result,slips);
 }
 
-export function refreshFilterOutput(result: SlipResult): SlipResult {
-    const output = result.filterOutput;
+export function refreshFilterOutput(result: SlipResult, compiled?: FormulaEvaluator): SlipResult {
+  const output = result.filterOutput;
+  if (!output?.formula) return result;
+  const evaluator = compiled ?? compileRanking(output.formula);
+  const {score, colors} = evaluator.evaluate({
+    slips: result.slips, matches: result.matches, params: output.params
+  });
+  return {
+    ...result,
+    slips: evaluator.hasHighlights ? result.slips.map((slip, position) => ({
+      ...slip, highlightColor: colors.get(position)
+    })) : result.slips,
+    filterOutput: {...output, amount: score, visualOnly: evaluator.visualOnly || undefined}
+  };
+}
 
-    if (!output?.formula) return result;
-
-    return {
-        ...result,
-        filterOutput: {
-            ...output,
-            amount: compileRanking(output.formula).score({
-                slips: result.slips,
-                matches: result.matches,
-                params: output.params
-            })
-        }
-    };
+export function applyFormula(result: SlipResult, request: SlipRequest, compiled?: FormulaEvaluator): SlipResult {
+  const {rankingFormula: formula, amount, method, minimumMultiplier, numberOfEventPerSlip, summarize} = request;
+  if (!formula) return result;
+  return refreshFilterOutput({
+    ...result,
+    filterOutput: {
+      name: formula.name ?? 'Custom formula', formula, amount: null,
+      params: {amount, method, minimumMultiplier, numberOfEventPerSlip, summarize}
+    }
+  }, compiled);
 }

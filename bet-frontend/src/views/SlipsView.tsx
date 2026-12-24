@@ -12,13 +12,13 @@ import {
 import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localStore';
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
 import {generateSlipSet, validateMatchInputs, newViewKey} from '../domain';
-import {attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
+import {applyFormula, attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
 
 import {evaluateMathExpression} from '../math';
 import {applySharedOdds, matchKey, uniqueMatches, refreshRequest, type SharedOdds} from '../sharedMatches';
 import {mergeIdenticalSlips} from '../combineSlips';
 import { FormulaPicker } from '../formula/FormulaPicker';
-import { compileRanking, type RankingFormula } from '../formula/FormulaEvaluator';
+import { type RankingFormula } from '../formula/FormulaEvaluator';
 
 /* ==========================================================================
  * 1. Types & constants
@@ -421,27 +421,8 @@ async function resolveSlipSet(request: SlipRequest, forceNew: boolean): Promise<
     if (!item) {
         item = generateSlipSet(request, hash);
         cacheSlipSet(hash, item);
-    }
-    if (request.rankingFormula) {
-        item = {
-            ...item,
-            filterOutput: {
-                name: request.rankingFormula.name ?? 'Custom formula',
-                formula: request.rankingFormula,
-                params: {
-                    amount: request.amount,
-                    method: request.method,
-                    minimumMultiplier: request.minimumMultiplier,
-                    numberOfEventPerSlip: request.numberOfEventPerSlip,
-                    summarize: request.summarize
-                },
-                amount: compileRanking(request.rankingFormula).score({
-                    ...item,
-                    matches: request.matches,
-                    params: request
-                })
-            }
-        };
+    } else {
+        item = applyFormula(item, request);
     }
     const hasBonus = request.method === 'Bonus' && request.amount > 0;
     return {...item, bonusParameterCount: hasBonus ? 1 : 0, totalBonusAmount: hasBonus ? (item.totalBonusAmount ?? request.amount) : 0};
@@ -1008,7 +989,7 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
             </div>}
             {(result.combinedFromCount ?? 1) > 1 &&
                 <div><span>Combined from</span><strong>{result.combinedFromCount} sets</strong></div>}
-            {result.filterOutput && (
+            {result.filterOutput && !result.filterOutput.visualOnly && (
                 <div>
                     <span>Filter output ({result.filterOutput.name})</span>
                     <strong>
@@ -1201,9 +1182,17 @@ function SlipCard({
 }): JSX.Element {
     const [editingEvents, setEditingEvents] = useState(false);
     const [resultsOpen, setResultsOpen] = useState(false);
+    const color = slip.highlightColor && /^#[0-9a-f]{6}$/i.test(slip.highlightColor)
+        ? slip.highlightColor : undefined;
 
     return (
         <article
+            data-highlight={color}
+            style={color ? {
+                borderLeftColor: color,
+                backgroundColor: `color-mix(in srgb, ${color} 12%, white)`,
+                boxShadow: `inset 0 0 0 2px ${color}`
+            } : undefined}
             className={`card slip-card ${slip.placed ? 'bet-placed' : ''} ${fullscreen ? 'fullscreen-slip' : ''}`}
             onDoubleClick={event => {
                 event.stopPropagation();

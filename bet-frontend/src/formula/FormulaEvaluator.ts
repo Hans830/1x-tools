@@ -19,7 +19,7 @@ export interface ScoreInput {
 
 type MatchRow = { name: string; home: string; away: string; id: string; sport: string; startTime: string; setAside: boolean; events: EventRow[] };
 type EventRow = { name: string; multiplier: number; bonusMatch: boolean; match: MatchRow };
-type Slip = { bonusSlip: boolean; selections: EventRow[]; matches: MatchRow[]; stake: number; payout: number; multiplier: number; events: number; profit: number };
+type Slip = { position: number; bonusSlip: boolean; selections: EventRow[]; matches: MatchRow[]; stake: number; payout: number; multiplier: number; events: number; profit: number };
 type SetValue = { bonusStake: number; slips: Slip[]; totalStake: number; totalPayout: number; payout: number; profit: number; count: number };
 type Kind = 'params' | 'number' | 'string' | 'boolean' | 'slip' | 'list' | 'set' | 'event' | 'match' | 'eventList' | 'matchList';
 type Value = FormulaParams | number | string | boolean | Slip | Slip[] | SetValue | EventRow | MatchRow | (Slip | EventRow | MatchRow)[];
@@ -76,38 +76,80 @@ function selections(raw: readonly unknown[], configured: readonly MatchInput[]):
 /** Compile and type-check once. A missing selection makes only that candidate unscorable. */
 export class FormulaEvaluator {
   private readonly bindings: { name: string; expression: Compiled }[] = [];
-  private readonly result: Compiled;
+  private readonly result?: Compiled;
+  private readonly marks: {target: Compiled; color: string}[] = [];
+  get visualOnly(): boolean { return !this.result; }
+  get hasHighlights(): boolean { return this.marks.length > 0; }
 
   constructor(source: string) {
     const program = new FormulaParser().parse(source);
     const types = new Map<string, Kind>();
-    for (const binding of program.bindings) {
+    let next = 0;
+    for (let i = 0; i <= program.bindings.length; i++) {
+      while (program.highlights[next]?.after === i) {
+        const mark = program.highlights[next++]!;
+        const target = this.compile(mark.target, types, []);
+        if (target.type !== 'slip' && target.type !== 'list')
+          throw new Error('highlight expects a slip or a collection of slips.');
+        this.marks.push({target, color: mark.color});
+      }
+      const binding = program.bindings[i];
+      if (!binding) break;
       const expression = this.compile(binding.expression, types, []);
       types.set(binding.name, expression.type);
       this.bindings.push({ name: binding.name, expression });
     }
+    if (!program.result) return;
     this.result = this.compile(program.result, types, []);
     requireType(this.result, 'number', 'The return expression must produce a number.');
   }
 
   score(input: ScoreInput): number | null {
+    return this.run(input);
+  }
+
+  evaluate(input: ScoreInput) {
+    const colors = new Map<number, string>();
+    const score = this.run(input, colors);
+    return {score, colors};
+  }
+
+  private run(input: ScoreInput, colors?: Map<number, string>): number | null {
     try {
       if (!input.slips.length) return null;
       let totalStake = 0;
       let payout = Infinity;
-      const slips = input.slips.map(s => {
+      const slips = input.slips.map((s, position) => {
         if (s.stake < 0 || s.payout < 0 || s.multiplier <= 0) throw new Unavailable('Candidate has invalid or unassigned values');
         const stake = finite(s.stake), possiblePayout = finite(s.payout);
         totalStake += stake;
         payout = Math.min(payout, possiblePayout);
-        return { bonusSlip: s.bonusSlip === true, stake, payout: possiblePayout, multiplier: finite(s.multiplier),
+        return { position, bonusSlip: s.bonusSlip === true, stake, payout: possiblePayout, multiplier: finite(s.multiplier),
           ...selections(s.events, input.matches ?? []), events: s.events.length, profit: finite(possiblePayout - stake) };
       });
       const set: SetValue = { bonusStake: finite(slips.reduce((sum, slip) => sum + (slip.bonusSlip ? slip.stake : 0), 0)), slips, totalStake: finite(totalStake), totalPayout: payout,
         payout, profit: finite(payout - totalStake), count: slips.length };
       const context: Context = { params: input.params, set, bindings: new Map() };
-      for (const binding of this.bindings) context.bindings.set(binding.name, binding.expression.run(context));
-      return asNumber(this.result.run(context));
+      for (const binding of this.bindings) {
+        try {
+          context.bindings.set(binding.name, binding.expression.run(context));
+        } catch (error) {
+          // A missing visual selection must not discard a valid numeric score.
+          // A score that actually uses the missing variable still fails below.
+          if (!this.hasHighlights || !(error instanceof Unavailable)) throw error;
+        }
+      }
+      // Only decorate the displayed result, never every ranking candidate.
+      if (colors) for (const {target, color} of this.marks) {
+        try {
+          const selected = target.run(context) as Slip | Slip[];
+          for (const slip of Array.isArray(selected) ? selected : [selected])
+            colors.set(slip.position, color);
+        } catch (error) {
+          if (!(error instanceof Unavailable)) throw error;
+        }
+      }
+      return this.result ? asNumber(this.result.run(context)) : null;
     } catch (error) {
       if (error instanceof Unavailable) return null;
       throw error;
@@ -131,7 +173,11 @@ export class FormulaEvaluator {
         }
         const type = types.get(expr.name);
         if (!type) throw new Error(`Unknown name "${expr.name}".`);
-        return { type, run: c => c.bindings.get(expr.name)! };
+        return { type, run: c => {
+          const value = c.bindings.get(expr.name);
+          if (value === undefined) throw new Unavailable('Selection unavailable');
+          return value;
+        } };
       }
       case 'member': {
         const object = this.compile(expr.object, types, scope);

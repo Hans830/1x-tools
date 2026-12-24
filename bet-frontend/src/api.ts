@@ -74,6 +74,7 @@ export interface SlipResult {
     stake: number;
     payout: number;
     placed?: boolean;
+    highlightColor?: string;
     /** A bonus ticket never receives the accumulator bonus, even without an aside event. */
     bonusSlip?: boolean;
     stakePlanId?: string;
@@ -89,6 +90,7 @@ export interface SlipResult {
     filterOutput?: {
         name: string;
         amount: number | null;
+        visualOnly?: boolean;
         formula?: RankingFormula;
         params?: FormulaParams;
     };

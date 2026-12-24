@@ -27,6 +27,7 @@ export function mergeIdenticalSlips(slips: Slip[]): { slips: Slip[]; merged: boo
       ? s.flowEntries.map(e => ({ amount: e.amount, multiplier: e.multiplier * (s.accumulatorBonus ?? 1) }))
       : s.placed ? [{ amount: s.stake, multiplier: s.multiplier }] : []);
     return { ...first, index, stake, payout, multiplier,
+      highlightColor: group.find(s => s.highlightColor)?.highlightColor,
       bonusSlip: group.some(s => s.bonusSlip), placed: group.every(s => s.placed),
       stakePlanId: undefined, accumulatorBonus: undefined, baseStake: undefined,
       basePayout: undefined, flowMultiplier: undefined,
