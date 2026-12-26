@@ -1,3 +1,4 @@
+import {asideTiming} from './asideTiming';
 import { applyFormula } from './slipEdits';
 import type { EventName, MatchInput, SlipRequest, SlipResult } from './api';
 import { compileRanking } from './formula/FormulaEvaluator';
@@ -105,6 +106,8 @@ export class ArbitrageMixer {
 }
 
 export function validateMatchInputs(inputs: readonly MatchInput[]): Match[] {
+  const timing=asideTiming(inputs);
+  if(timing.error)throw new Error(timing.error+' '+timing.hint);
   if (inputs.length === 0) throw new Error('Add at least one match.');
   return inputs.map((input, index) => {
     const homeSport = input.homeSport ?? input.sport;

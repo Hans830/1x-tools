@@ -5,7 +5,7 @@ import type { MatchInput, SlipRequest, SlipResult } from '../src/api';
 import { summarizeEventRows } from '../src/summarize';
 
 const match = (id: string, odds: number[], setAside = false): MatchInput => ({
-  id, home: id, away: 'Other ' + id, setAside,
+  id, home: id, away: 'Other ' + id, setAside, startTime:setAside?'2026-03-02T10:00':'2026-03-01T22:00',
   events: odds.map((multiplier,i) => ({name:'E'+i,multiplier}))
 });
 const matches = [match('A',[1.2,2.1]), match('B',[1.9,2.5]), match('C',[1.7,2.9]), match('D',[1.8,2.7],true)];

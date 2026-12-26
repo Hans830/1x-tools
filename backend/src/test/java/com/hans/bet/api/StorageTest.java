@@ -10,6 +10,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 class StorageTest {
+    @Autowired FormulaRepository formulas;
+
+    @Test void formulaLibraryFollowsAccountAndRejectsStaleWrites() throws Exception {
+        var auth=org.mockito.Mockito.mock(AuthService.class);
+        var account=org.mockito.Mockito.mock(UserAccountEntity.class);
+        var req=new org.springframework.mock.web.MockHttpServletRequest();
+        org.mockito.Mockito.when(auth.requireAccount(req)).thenReturn(account);
+        org.mockito.Mockito.when(account.getId()).thenReturn("a");
+        var api=new FormulaController(formulas,auth,new com.fasterxml.jackson.databind.ObjectMapper());
+        var entry=new FormulaController.Formula(java.util.UUID.randomUUID(),"Profit",1,"max","return set.profit");
+        var initial=new FormulaController.Library("a",null,java.util.List.of(entry));
+        var stored=api.write(req,initial);
+        assertEquals(stored,api.read(req));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->api.write(req,initial));
+        org.mockito.Mockito.when(account.getId()).thenReturn("b");
+        assertTrue(api.read(req).items().isEmpty());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->api.write(req,stored));
+    }
     @Autowired SyncRecordRepository records;
     @Autowired SlipSetRepository sets;
     @Autowired UserAccountRepository users;

@@ -1,4 +1,8 @@
-import {fixtureLabel,forSet,keyFor,resultRecord,restoreResults} from '../matchResults';
+import {Workspace,ResultArchive,type Section} from '../Workspace';
+import {LedgerProvider,LedgerSet,PlacementControl,useTickets} from '../LedgerLink';
+import {asideTiming} from '../asideTiming';
+import {Kickoff,type Tracked} from '../Kickoff';
+import {withFeed,fromFeed,fixtureLabel,forSet,keyFor,resultRecord,restoreResults} from '../matchResults';
 import {stakeText, stakeCopy} from '../stakeDisplay';
 import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent} from 'react';
 import {
@@ -33,6 +37,7 @@ export const DEFAULT_SPORTS: SportInfo[] = [
     {name: 'Tennis', events: ['Home win', 'Away win']},
     {name: 'Ice hockey', events: [...DEFAULT_OUTCOMES]},
     {name: 'Baseball', events: ['Home win', 'Away win']},
+    {name: 'Volleyball', events: ['Home win', 'Away win']},
     {name: 'Other', events: [...DEFAULT_OUTCOMES]},
 ];
 
@@ -251,7 +256,7 @@ const normalizeOutcome = (name: string): string => name.replaceAll('_', ' ').tri
 
 function eventStatus(event: Slip['events'][number], settled: Record<string, string> | undefined): SettlementStatus {
     const winner = settled?.[event.match];
-    if (!winner) return 'PENDING';
+    if (!winner || (fromFeed(settled,event.match) && !['home win','draw','away win'].includes(normalizeOutcome(event.event)))) return 'PENDING';
     return normalizeOutcome(winner) === normalizeOutcome(event.event) ? 'WON' : 'LOST';
 }
 
@@ -819,10 +824,10 @@ function NewTeamDialog({name, sports, sport, lockedSport, onSportChange, onSave,
             <h3 id="team-dialog-title">Save new team?</h3>
             <p className="muted">Add <strong>{name}</strong> to this device’s team list.</p>
             <label className="field"><span>Sport</span>
-                <select value={sport} disabled={Boolean(lockedSport)}
+                <select autoFocus={!lockedSport} value={sport} disabled={Boolean(lockedSport)}
                         onChange={(event) => onSportChange(event.target.value)}
                         onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
+                            if (event.key === 'Enter'||(event.key==='Tab'&&!event.shiftKey)) {
                                 event.preventDefault();
                                 onSave();
                             }
@@ -833,7 +838,7 @@ function NewTeamDialog({name, sports, sport, lockedSport, onSportChange, onSave,
             </label>
             <div className="team-dialog-actions">
                 <button type="button" onClick={onCancel}>Cancel</button>
-                <button type="button" className="primary" onClick={onSave}>Save team</button>
+                <button autoFocus={Boolean(lockedSport)} type="button" className="primary" onKeyDown={e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();onSave()}}} onClick={onSave}>Save team</button>
             </div>
         </section>
     </div>;
@@ -851,6 +856,14 @@ function TeamPicker({label, value, teams, sports, otherSport, onChange, onChoose
 }): JSX.Element {
     const [query, setQuery] = useState(value);
     const [open, setOpen] = useState(false);
+    const teamInput=useRef<HTMLInputElement>(null);
+    const skipBlur=useRef(false);
+    const advance=useRef(false);
+    function focusNext(){
+        const inputs=Array.from(teamInput.current?.closest('.match-card')?.querySelectorAll<HTMLInputElement>('input:not([type=checkbox])')??[]);
+        const next=inputs[inputs.indexOf(teamInput.current!)+1];
+        requestAnimationFrame(()=>next?.focus());
+    }
     const [pendingName, setPendingName] = useState('');
     const sportPreferenceKey = `bet:last-team-sport:${activeAccount()}`;
     const [newSport, setNewSport] = useState(otherSport ?? localStorage.getItem(sportPreferenceKey) ?? 'Basketball');
@@ -889,32 +902,37 @@ function TeamPicker({label, value, teams, sports, otherSport, onChange, onChoose
         onCreateTeam(team);
         choose(team);
         setPendingName('');
+        if(advance.current)focusNext();
+        advance.current=false;
     };
     const changeNewSport = (sport: string): void => {
         setNewSport(sport);
         localStorage.setItem(sportPreferenceKey, sport);
     };
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-        if (event.key !== 'Enter') return;
-
+        const tab=event.key==='Tab'&&!event.shiftKey;
+        if ((!tab&&event.key!=='Enter')||event.nativeEvent.isComposing||!query.trim())return;
         event.preventDefault();
-
+        advance.current=tab;
         const firstMatch = matches[0];
 
         if (open && firstMatch) {
             choose(firstMatch);
+            if(tab){skipBlur.current=true;focusNext();advance.current=false;}
             return;
         }
 
+        skipBlur.current=true;
         submitName();
     };
 
     return <div className="field team-picker">
         <span className="team-picker-label">{label}</span>
-        <input type="text" value={query} autoComplete="off" role="combobox" aria-expanded={open && matches.length > 0}
+        <input ref={teamInput} type="text" value={query} autoComplete="off" role="combobox" aria-expanded={open && matches.length > 0}
                aria-autocomplete="list" placeholder="Search or enter a team" onFocus={() => setOpen(true)}
                onBlur={() => {
                    setOpen(false);
+                   if(skipBlur.current){skipBlur.current=false;return;}
                    submitName();
                }}
                onKeyDown={handleKeyDown}
@@ -1013,11 +1031,11 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
     const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : null;
     const status = slipStatus(slip, result.settledEvents);
     return <header className="slip-header">
-        <label className="placed-check">
+        <PlacementControl result={result} slip={slip}><label className="placed-check">
             <input type="checkbox" checked={slip.placed ?? false} disabled={readOnly || result.locked}
                    onChange={(event) => onChange?.(replaceSlip(result, slip.index, {placed: event.target.checked}))}/>
             <span>Bet placed</span>
-        </label>
+        </label></PlacementControl>
         <div className="slip-multiplier-block">
             <span className="eyebrow">Slip {position + 1}{slip.bonusSlip && <small className="bonus-match-tag">Bonus slip · no accumulator bonus</small>}</span>
             <strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
@@ -1264,7 +1282,9 @@ export function ResultView({
     onSelectOutcome?: (name: string, outcome: string) => void;
 }): JSX.Element {
     const fullscreen = useSlipFullscreen();
-    const result = attachLegacyPlan(rawResult, rawResult.originalStakePolicy);
+    const placements=useTickets(rawResult.id);
+    const base=attachLegacyPlan(rawResult,rawResult.originalStakePolicy);
+    const result=placements.length?{...base,slips:base.slips.map(s=>placements.some(t=>t.index===s.index)?{...s,placed:true}:s)}:base;
     const orderedSlips = orderSlips(result);
     const editable = !readOnly && !result.locked && Boolean(onChange);
     const [selected, setSelected] = useState<number[]>([]);
@@ -1284,7 +1304,7 @@ export function ResultView({
     const planReady = Boolean(result.stakePlans?.length);
     const eligible = result.slips.filter(s => canEditSlip(s) && !s.bonusSlip);
     const activeSelection = selected.filter(i => eligible.some(s => s.index === i));
-    return <section className="slip-set" aria-label="Generated slip set">
+    return <LedgerSet key={result.id} result={result} onChange={onChange}><section className="slip-set" aria-label="Generated slip set">
         <ResultSummary result={result}/>
         {editable && <div className="slip-edit-panel">
             {planReady ? <div className="slip-edit-toolbar">
@@ -1324,7 +1344,7 @@ export function ResultView({
                              onEditEvent={editable && planReady && canEditSlip(slip) ? (event,operation) => apply(() => changeSlipEvent(result,slip.index,event,operation)) : undefined}
                              onSelectOutcome={onSelectOutcome}/>;
         })}</div>
-    </section>;
+    </section></LedgerSet>;
 }
 
 /* ==========================================================================
@@ -1454,11 +1474,7 @@ function MatchEditor({match, teams, sports, onChange, onCreateTeam, onRemove}: {
                 </div>
             </label>
         </div>
-        <label className="field">Kickoff (optional)
-            <input type="datetime-local" value={match.startTime?.slice(0,16)??''}
-                onChange={e=>onChange({...match,startTime:e.target.value||undefined})}/>
-            <small>Use the same kickoff across sets. Choose a different date for a rematch.</small>
-        </label>
+        <Kickoff match={match} onChange={onChange}/>
         <OutcomeEditor names={names}
                        onAdd={() => setNames([...names, 'New outcome'])}
                        onRename={(index, value) => setNames(names.map((item, i) => i === index ? value : item))}
@@ -1521,7 +1537,35 @@ function useRemoteSets(): { remoteHistory: SlipResult[]; removeRemote: (id: stri
 }
 
 function useMatchResults(onError:(message:string)=>void){
-    const [globalOutcomes, setGlobalOutcomes] = useState<Record<string, string>>({});
+    const [manual, setGlobalOutcomes] = useState<Record<string, string>>({});
+    const [tracked,setTracked]=useState<Tracked[]>([]);
+    const globalOutcomes=useMemo(()=>withFeed(Object.fromEntries(tracked.filter(t=>t.game.outcome).map(t=>[t.key,t.game.outcome!])),manual),[tracked,manual]);
+    useEffect(()=>{
+        let active=true;
+        const owner=activeAccount();
+        async function load(){
+            if(!navigator.onLine||document.hidden)return;
+            try{
+                const r=await fetch('/api/fixtures/results',{cache:'no-store'});
+                if(!r.ok)return;
+                const games=await r.json() as Tracked[];
+                if(active&&owner===activeAccount()&&Array.isArray(games)){
+                    setTracked(games);
+                    const ts=nowIso();
+                    await putRecord({id:'outcome:feed',kind:'match-results',createdAt:ts,updatedAt:ts,syncedAt:ts,localOnly:true,payload:games});
+                }
+            }catch{/* keep last known scores offline */}
+        }
+        void allRecords().then(rows=>{
+            const saved=rows.find(r=>r.id==='outcome:feed')?.payload;
+            if(active&&owner===activeAccount()&&Array.isArray(saved))setTracked(saved);
+        }).catch(()=>undefined).finally(()=>{if(active)void load()});
+        const timer=setInterval(()=>void load(),120000);
+        window.addEventListener('fixture-linked',load);
+        window.addEventListener('online',load);
+        window.addEventListener('focus',load);
+        return ()=>{active=false;clearInterval(timer);window.removeEventListener('fixture-linked',load);window.removeEventListener('online',load);window.removeEventListener('focus',load)};
+    },[]);
 
     const revision=useRef(0);
     useEffect(()=>{
@@ -1555,24 +1599,24 @@ function useMatchResults(onError:(message:string)=>void){
         } catch(error){onError(errorMessage(error));}
     };
 
-    return {globalOutcomes,setMatchOutcome};
+    return {globalOutcomes,setMatchOutcome,tracked,manual};
 }
 
 export function SavedResultView({result,onChange}:{result:SlipResult;onChange:(changed:SlipResult)=>void}):JSX.Element{
     const [message,setMessage]=useState('');
     const {globalOutcomes,setMatchOutcome}=useMatchResults(setMessage);
     useEffect(()=>startPeriodicSync(),[]);
-    return <>{message&&<p role="status">{message}</p>}
+    return <LedgerProvider>{message&&<p role="status">{message}</p>}
       <ResultView result={{...result,settledEvents:forSet(result,globalOutcomes)}} outcomes={globalOutcomes}
         onSelectOutcome={(key,value)=>void setMatchOutcome(key,value)} onChange={onChange}/>
-    </>;
+    </LedgerProvider>;
 }
 
 function useCatalog(onError: (message: string) => void) {
     const [teams, setTeams] = useState<TeamInfo[]>([]);
     const [sports, setSports] = useState<SportInfo[]>(DEFAULT_SPORTS);
     const [loaded, setLoaded] = useState(false);
-    const {globalOutcomes,setMatchOutcome}=useMatchResults(onError);
+    const {globalOutcomes,setMatchOutcome,tracked,manual}=useMatchResults(onError);
     useEffect(() => {
         let active = true;
         void allRecords().then(async (records) => {
@@ -1610,7 +1654,7 @@ function useCatalog(onError: (message: string) => void) {
     };
 
     const saveTeam = (team: TeamInfo): void => saveTeams([...new Map([...teams, team].map(t => [t.name.toLowerCase(), t])).values()]);
-    return {teams, sports, loaded, globalOutcomes, saveTeam, saveTeams, setMatchOutcome};
+    return {teams, sports, loaded, globalOutcomes, tracked, manual, saveTeam, saveTeams, setMatchOutcome};
 }
 
 function useParameterSets() {
@@ -1720,6 +1764,7 @@ function useSlipBuilder(args: {
     const {history, refresh, loaded, say} = args;
     const params = useParameterSets();
     const [matches, setMatchState] = useState<MatchInput[]>([]);
+    const currentMatches=useRef(matches);currentMatches.current=matches;
     const [constituents, setConstituents] = useState<SlipRequest[] | undefined>();
     const oddsKey = `bet:shared-odds:${activeAccount()}`;
     const readOdds = (): SharedOdds => {
@@ -1727,7 +1772,7 @@ function useSlipBuilder(args: {
         catch { return {}; }
     };
     const setMatches = (update: (current: MatchInput[]) => MatchInput[]): void => {
-        const next = update(matches);
+        const next = update(currentMatches.current);
         const odds = readOdds();
         for (const m of next) {
             const old = matches.find(x => x.id === m.id);
@@ -1738,7 +1783,8 @@ function useSlipBuilder(args: {
         }
         localStorage.setItem(oddsKey, JSON.stringify(odds));
         rankingRevision.current++;
-        setMatchState(uniqueMatches(next.map(m => applySharedOdds(m, odds))));
+        currentMatches.current=uniqueMatches(next.map(m => applySharedOdds(m, odds)));
+        setMatchState(currentMatches.current);
     };
     const [result, setResult] = useState<SlipResult | null>(null);
     const [activeDraft, setActiveDraft] = useState<string | null>(null);
@@ -1856,6 +1902,10 @@ function useSlipBuilder(args: {
             const odds = readOdds();
             const selected = constituents ? uniqueMatches(constituents.flatMap(r => r.matches.filter(m => m.selectedForSlip !== false)).map(m => applySharedOdds(m, odds))) : validateSelection(matches.map(m => applySharedOdds(m, odds)));
             const requests = constituents ? constituents.map(r => refreshRequest(r, odds)) : [params.primary, ...params.extras].map(p => toStrictRequest(p, selected, rankingFormula));
+            if(constituents){
+                const timing=asideTiming(selected);
+                if(timing.error)throw new Error(timing.error+' '+timing.hint);
+            }
             requests.forEach(r => validateSelection(r.matches));
 
             const generated: SlipResult[] = [];
@@ -2328,18 +2378,12 @@ function SlipListScreen({library, globalOutcomes, syncStatus, onSelectOutcome, o
             <div>
                 <span className="eyebrow">Your bet slip sets</span>
                 <h2>Slips</h2>
-                <p className="muted">Sets use status tags; filter them by status or creation date.</p>
+                <p className="muted">{filteredSets.length} matching sets</p>
             </div>
             <div className="sync-mini">{syncStatus.queued} pending sync</div>
         </div>
         <SetFilters filters={library.filters}/>
         <GlobalResultsPanel matches={library.globalMatches} onSelect={onSelectOutcome}/>
-        <details className="card settlement-panel">
-            <summary><strong>Saved match results</strong> · {Object.values(globalOutcomes).filter(Boolean).length}</summary>
-            <p className="muted">Results remain available after deleting a set. Fixtures without a start time share the same team names.</p>
-            <div className="settlement-list">{Object.entries(globalOutcomes).filter(([,v])=>v).map(([key,value])=>
-                <div key={key}><strong>{fixtureLabel(key)}</strong> · {formatOutcome(value)}</div>)}</div>
-        </details>
         {filteredSets.length > 1 && <CombineToolbar filteredIds={filteredSets.map(r => r.id)}
                                                     selectedCount={library.selectedSetIds.length}
                                                     onSelectAll={library.setSelectedSetIds}
@@ -2457,7 +2501,9 @@ function MatchesSection({matches, setMatches, teams, sports, onCreateTeam, onCop
     say: (message: string, error?: boolean) => void;
 }): JSX.Element {
     const [open, setOpen] = useState(true);
+    const timing=asideTiming(matches);
     return <>
+        {timing.hint&&<div className="card" role="status">{timing.hint}{timing.error&&<p className="bad">{timing.error}</p>}</div>}
         <div className="section-heading match-area-heading">
             <button type="button" className="section-toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}>
                 <span>{open ? '▾' : '▸'} Matches</span>
@@ -2470,7 +2516,7 @@ function MatchesSection({matches, setMatches, teams, sports, onCreateTeam, onCop
                 amount.</p>
             {matches.map((m, i) => <MatchEditor key={m.id} match={m} teams={teams} sports={sports}
                                                 onCreateTeam={onCreateTeam}
-                                                onChange={(v) => setMatches(cur => cur.map((x, j) => j === i ? v : x))}
+                                                onChange={(v) => setMatches(cur => cur.map(x => x.id === m.id ? v : x))}
                                                 onRemove={() => setMatches(cur => cur.filter((_, j) => j !== i))}/>)}
             <div className="match-add-tools">
                 <button className="secondary-action add-match" onClick={() => setMatches(cur => [...cur, newMatch()])}>＋
@@ -2563,7 +2609,7 @@ function SlipSettingsPanel({builder}: { builder: ReturnType<typeof useSlipBuilde
  * 20. SlipsView (composition root)
  * ======================================================================== */
 
-export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: SlipResult) => void }): JSX.Element {
+export function SlipsView({section,navigate,onOpenSaved: _onOpenSaved}: { section:Section; navigate:(s:Section)=>void; onOpenSaved: (result: SlipResult) => void }): JSX.Element {
     const {status, isError, say} = useStatusMessage();
     const [, refreshStakeDisplay] = useState(0);
     useEffect(() => {
@@ -2584,13 +2630,23 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
     });
     const libraryWithBuilder = {...library, editDraft: builder.editDraft, openSaved: builder.openSaved};
 
-    return <div className="slips-view">
+    return <LedgerProvider><div className="slips-view">
+        <Workspace section={section} navigate={navigate} tracked={catalog.tracked} manual={catalog.manual}
+          sets={library.filteredSets.length} open={library.globalMatches.filter(([,v])=>!v.resultValue).length}
+          pending={syncStatus.queued} creating={builder.creating}
+          create={()=>{navigate('slips');if(!builder.creating)void builder.newDraft()}}/>
+        {section==='matches'&&<>
+          <GlobalResultsPanel matches={library.globalMatches} onSelect={(name,value)=>void catalog.setMatchOutcome(name,value)}/>
+          <ResultArchive outcomes={catalog.globalOutcomes}/>
+          <TeamManager teams={catalog.teams} sports={catalog.sports} onSave={catalog.saveTeams}/>
+        </>}
+        <div hidden={section!=='slips'}>
         {!builder.creating
-            ? <SlipListScreen library={libraryWithBuilder} globalOutcomes={catalog.globalOutcomes}
+            ? <><SlipListScreen library={libraryWithBuilder} globalOutcomes={catalog.globalOutcomes}
                               syncStatus={syncStatus}
                               onSelectOutcome={(name, event) => void catalog.setMatchOutcome(name, event)}
                               onCreate={() => void builder.newDraft()}
-                              onError={(message) => say(message, true)}/>
+                              onError={(message) => say(message, true)}/></>
             : <>
                 <BuilderHeading replacing={Boolean(builder.replacesId)} onBack={builder.leave}/>
                 {catalog.loaded && <TeamManager teams={catalog.teams} sports={catalog.sports} onSave={catalog.saveTeams}/>}
@@ -2619,5 +2675,5 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                 />}
 
             </>}
-    </div>;
+    </div></div></LedgerProvider>;
 }

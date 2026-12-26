@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {asideTiming} from '../src/asideTiming';
+import type {MatchInput} from '../src/api';
+import {validateMatchInputs} from '../src/domain';
+const match=(time:string,setAside=false):MatchInput=>({id:time,home:time,away:'Test',startTime:'2026-02-'+time,setAside,events:[]});
+const regular=[match('01T00:00'),match('02T03:00')];
+const check=(time:string)=>asideTiming([...regular,match(time,true)]).error;
+assert.equal(check('02T10:00'),'');
+assert.equal(check('02T12:00'),'');
+assert.ok(check('02T09:59'));
+assert.ok(check('02T12:01'));
+assert.ok(asideTiming([regular[0]!,match('01T09:00',true)]).error);
+assert.equal(asideTiming([regular[0]!,match('01T09:01',true)]).error,'');
+assert.ok(asideTiming([regular[0]!,match('02T06:00'),match('02T14:00',true)]).error);
+assert.equal(asideTiming([...regular,{...match('02T13:00',true),selectedForSlip:false}]).error,'');
+assert.throws(()=>validateMatchInputs([...regular,match('02T13:00',true)]),/7–36/);
+assert.ok(asideTiming([regular[0]!,{...match('02T12:00',true),startTime:undefined}]).error);
+console.log('PASS: common set-aside window, both boundaries, missing kickoff and 09:00 cutoff');

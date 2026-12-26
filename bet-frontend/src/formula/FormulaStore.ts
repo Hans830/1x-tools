@@ -3,7 +3,7 @@ import { compileRanking, type RankingFormula } from './FormulaEvaluator';
 export interface SavedFormula extends RankingFormula { id: string; name: string }
 type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Saved formulas are private to the active account and remain on this device. */
+/** Local cache and validation for the signed-in account. */
 export class FormulaStore {
   constructor(private readonly storage: StorageAccess = localStorage) {}
 

@@ -16,6 +16,7 @@ export interface MatchInput {
   homeSport?: string;
   awaySport?: string;
   startTime?: string;
+  fixtureDay?: string;
   setAside?: boolean;
   selectedForSlip?: boolean;
 }

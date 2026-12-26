@@ -97,7 +97,7 @@ await test('saved formulas survive reload, update, delete and account switches',
 });
 
 function match(id: string, multipliers: number[], setAside = false): MatchInput {
-  return { id, home: id + '-home', away: id + '-away', events: multipliers.map((multiplier, i) => ({ name: 'E' + i, multiplier })), setAside };
+  return { id, home: id + '-home', away: id + '-away', events: multipliers.map((multiplier, i) => ({ name: 'E' + i, multiplier })), setAside, startTime:setAside?'2026-03-02T10:00':'2026-03-01T22:00' };
 }
 const matches = [match('A', [2.4, 3.2]), match('B', [1.5, 2.2]), match('C', [2.1, 2.9]), match('D', [1.8, 2.5], true)];
 const request: SlipRequest = { matches, amount: 100, summarize: false, numberOfEventPerSlip: 2, method: 'Bonus', minimumMultiplier: 1.01 };

@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import { FormulaStore, type SavedFormula } from './FormulaStore';
+import {loadLibrary,exchange,editable,cache,type Library} from './cloud';
 import { FormulaHelp } from './FormulaHelp';
 import { compileRanking, type RankingFormula, type ScoreInput } from './FormulaEvaluator';
 
@@ -27,10 +28,23 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
   const [draft, setDraft] = useState<RankingFormula>(initial);
   const [status, setStatus] = useState('');
   const selected = value ? formulas.find(item => same(item, value)) : undefined;
-  useEffect(() => {
-    try { setFormulas(new FormulaStore().list()); }
-    catch (error) { setStatus(message(error)); }
-  }, []);
+  const [library,setLibrary]=useState<Library>();
+  const [busy,setBusy]=useState(false);
+  function accept(data:Library){
+    cache(data);
+    setLibrary(data);
+    setFormulas(data.items);
+  }
+  async function refresh(){
+    setBusy(true);
+    try {accept(await loadLibrary());setStatus('');}
+    catch(error){
+      try {setFormulas(new FormulaStore().list());}catch { /* preserve unreadable originals */ }
+      setLibrary(undefined);
+      setStatus(message(error)+' Showing cached formulas.');
+    } finally {setBusy(false);}
+  }
+  useEffect(()=>{void refresh();},[]);
   function open(item?: SavedFormula): void {
     setEditId(item?.id);
     setName(item?.name ?? '');
@@ -38,26 +52,30 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
     setStatus('');
     setEditing(true);
   }
-  function save(): void {
+  async function save() {
+    if(!library||busy)return;
     try {
-      const store = new FormulaStore();
+      setBusy(true);
+      const store = editable(library);
       const saved = store.save(name, draft, editId);
-      setFormulas(store.list());
+      accept(await exchange(library.owner,{...library,items:store.list()}));
       onChange(snapshot(saved));
       setEditing(false);
-      setStatus('Ranking formula saved on this device.');
-    } catch (error) { setStatus(message(error)); }
+      setStatus('Ranking formula saved to your account.');
+    } catch (error) { setStatus(message(error)); } finally {setBusy(false);}
   }
-  function remove(): void {
+  async function remove() {
+    if(!library||busy)return;
     if (!selected || !window.confirm(`Delete "${selected.name}"?`)) return;
     try {
-      const store = new FormulaStore();
+      setBusy(true);
+      const store = editable(library);
       store.delete(selected.id);
-      setFormulas(store.list());
+      accept(await exchange(library.owner,{...library,items:store.list()}));
       onChange(undefined);
       setEditing(false);
       setStatus('Formula deleted. Previously saved requests retain their formula.');
-    } catch (error) { setStatus(message(error)); }
+    } catch (error) { setStatus(message(error)); } finally {setBusy(false);}
   }
   function validate(test: boolean): void {
     try {
@@ -110,8 +128,10 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
     </label>
     <div className="set-card-actions">
       <button type="button" onClick={() => open()}>New formula</button>
+      <button type="button" disabled={busy} onClick={()=>void refresh()}>{busy?'Syncing…':'Refresh formulas'}</button>
+      <small>{library?'My formulas · all devices':'Local library'}</small>
       {value && <button type="button" onClick={() => open(selected)}>{selected ? 'Edit formula' : 'Save as formula'}</button>}
-      {selected && <button type="button" onClick={remove}>Delete formula</button>}
+      {selected && <button type="button" disabled={!library||busy} onClick={remove}>Delete formula</button>}
     </div>
     {editing && <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
       <label className="field"><span>Name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={100}/></label>
@@ -127,7 +147,7 @@ export function FormulaPicker({ value, onChange, sample }: Props): JSX.Element {
       <div className="set-card-actions">
         <button type="button" onClick={() => validate(false)}>Validate</button>
         <button type="button" disabled={!sample} onClick={() => validate(true)}>Test on current result</button>
-        <button type="button" className="primary" onClick={save}>Save and select</button>
+        <button type="button" className="primary" disabled={!library||busy} onClick={save}>Save and select</button>
         <button type="button" onClick={() => { setEditing(false); setStatus(''); }}>Cancel</button>
       </div>
     </div>}

@@ -2,6 +2,7 @@ import {getStakeExponent, setStakeExponent} from './stakeDisplay';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import './workspace.css';
 import { mountProfit } from './views/profit';
 import { DEFAULT_SPORTS, ResultView, SavedResultView, SlipsView, type SportInfo } from './views/SlipsView';
 import { cacheSlipSet, type SlipResult } from './api';
@@ -14,10 +15,13 @@ import { mountStake } from './views/stake';
 
 const session = authSession!;
 window.fetch = session.fetch;
-type TabId = 'slips' | 'tools' | 'sports' | 'admin' | 'settings';
+type TabId = 'overview'|'matches'|'ledger'|'slips' | 'tools' | 'sports' | 'admin' | 'settings';
 const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] = [
+  { id:'overview', title:'Overview' },
   { id: 'slips', title: 'Slips' },
-  { id: 'tools', title: 'Tools' },
+  { id:'matches', title:'Matches' },
+  { id:'ledger', title:'Ledger' },
+  { id: 'tools', title: 'Calculators' },
   { id: 'sports', title: 'Sports' },
   { id: 'admin', title: 'Admin' },
   { id: 'settings', title: 'Settings' },
@@ -177,7 +181,7 @@ function App(): React.JSX.Element {
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<TabId>(() => {
     const hash = location.hash.slice(1);
-    return tabs.some((tab) => tab.id === hash) ? hash as TabId : 'slips';
+    return tabs.some((tab) => tab.id === hash) ? hash as TabId : 'overview';
   });
   const [publicResult, setPublicResult] = useState<SlipResult | null>(null);
   const [publicError, setPublicError] = useState('');
@@ -190,7 +194,14 @@ function App(): React.JSX.Element {
   const [savedError, setSavedError] = useState('');
   const panelRefs = useRef(new Map<TabId, HTMLElement>());
   const [profileOpen, setProfileOpen] = useState(false);
-  const [topPanelOpen, setTopPanelOpen] = useState(true);
+  const [topPanelOpen, setTopPanelOpen] = useState(()=>localStorage.getItem('tools-nav')!=='hidden');
+  const [online,setOnline]=useState(navigator.onLine);
+  useEffect(()=>{
+    const update=()=>setOnline(navigator.onLine);
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setProfileOpen(false)};
+    window.addEventListener('keydown',close);window.addEventListener('online',update);window.addEventListener('offline',update);
+    return ()=>{window.removeEventListener('keydown',close);window.removeEventListener('online',update);window.removeEventListener('offline',update)};
+  },[]);
   const stakeRef = useRef<HTMLDivElement>(null);
   const profitRef = useRef<HTMLDivElement>(null);
 
@@ -304,7 +315,7 @@ function App(): React.JSX.Element {
     try { await session.logout(); } catch { /* clear this browser session even while offline */ }
     clearLocalSession();
   };
-  const select = (id: TabId): void => { setSelected(id); history.replaceState(null, '', `#${id}`); };
+  const select = (id: TabId): void => { setProfileOpen(false); window.scrollTo(0,0);setSelected(id); history.replaceState(null, '', `#${id}`); };
   const openSaved = (result: SlipResult): void => { history.pushState(null, '', `/saved/${encodeURIComponent(result.id)}`); setSavedResult(result); setSavedError(''); setSavedViewId(result.id); };
   const returnToSlips = (): void => { history.pushState(null, '', '/#slips'); setSelected('slips'); setSavedViewId(null); };
   const saveOpenedResultChange = async (changed: SlipResult): Promise<void> => {
@@ -336,13 +347,39 @@ function App(): React.JSX.Element {
   if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <SavedResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
 
   const visibleTabs = tabs.filter((tab) => tab.id !== 'settings' && (tab.id !== 'admin' || account.admin) && (tab.id !== 'sports' || account.admin));
-  return <>
-    <div className={`app-top-panel ${topPanelOpen ? '' : 'collapsed'}`}><header className="app-header"><h1>Bet tools</h1><div className="profile-menu"><button type="button" className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{account.username} ▾</button>{profileOpen && <div className="profile-dropdown"><button type="button" onClick={() => { select('settings'); setProfileOpen(false); }}>Settings</button><button type="button" onClick={() => void logout()}>Sign out</button></div>}<button type="button" className="top-panel-toggle" onClick={()=>setTopPanelOpen(v=>!v)} aria-label={topPanelOpen?'Minimize top panel':'Expand top panel'}>{topPanelOpen?'⌃':'⌄'}</button></div></header>
-    {topPanelOpen && <nav className="tabs" aria-label="Bet tools">{visibleTabs.map((tab) => <button key={tab.id} className={selected === tab.id ? 'active' : ''} aria-current={selected === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}><span aria-hidden="true">{{slips:'▤',tools:'⚒',sports:'⚽',admin:'♙',settings:'⚙'}[tab.id]}</span> {tab.title}</button>)}</nav>}</div>
-    <main>
-      {[...visibleTabs, tabs.find(t=>t.id==='settings')!].map((tab) => <section key={tab.id} hidden={selected !== tab.id} ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>{tab.id === 'slips' ? <SlipsView onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'settings' ? <SettingsView onBack={()=>select('slips')} onLogout={()=>void logout()} /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}</section>)}
-    </main>
-  </>;
+  const current=visibleTabs.some(t=>t.id===selected)||selected==='settings'?selected:'overview';
+  const paths:Record<TabId,string>={
+    overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    slips:'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6 M9 12h6',
+    matches:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 15h2 M14 15h2',
+    ledger:'M4 4h16v16H4z M9 4v16 M12 9h5 M12 14h5',
+    tools:'M5 2h14v20H5z M8 6h8 M9 11h1 M14 11h1 M9 16h1 M14 16h1',
+    sports:'M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20 M2 12h20 M12 2v20',
+    admin:'M12 2l9 4v6q-1 6-9 10Q4 18 3 12V6z M8 12l3 3 5-6',
+    settings:'M3 7h18 M3 17h18 M8 4v6 M16 14v6'};
+  const nav=(tab:typeof tabs[number])=><button key={tab.id} aria-current={current===tab.id?'page':undefined} onClick={()=>select(tab.id)}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={paths[tab.id]}/></svg>{tab.title}</button>;
+  const section=current==='overview'||current==='matches'||current==='ledger'?current:'slips';
+  return <div className={'work-shell'+(topPanelOpen?'':' slim')}>
+    <aside className="work-rail">
+      <div className="work-brand"><b>1x</b> Bet Tools</div>
+      <small>WORKSPACE</small><nav>{visibleTabs.map(nav)}</nav>
+      <nav className="work-bottom">{nav(tabs[tabs.length-1]!)}</nav>
+    </aside>
+    <div className="work-body">
+      <header className="work-top">
+        <button className="work-toggle" aria-label="Toggle navigation" onClick={()=>{localStorage.setItem('tools-nav',topPanelOpen?'hidden':'open');setTopPanelOpen(!topPanelOpen)}}>☰</button>
+        <h1>{tabs.find(t=>t.id===current)?.title}</h1>
+        <span className={'work-tag '+(online?'paid':'attention')}>{online?'Online':'Offline'}</span>
+        <button className="work-user" aria-label="Account and more" onClick={()=>setProfileOpen(!profileOpen)}>{account.username.slice(0,1).toUpperCase()}</button>
+      </header>
+      {profileOpen&&<div className="work-scrim" onClick={()=>setProfileOpen(false)}><div className="work-menu" role="dialog" aria-label="Account menu" onClick={e=>e.stopPropagation()}>
+      <b>{account.username}</b>{[...visibleTabs.slice(4),tabs[tabs.length-1]!].map(nav)}<button onClick={()=>void logout()}>Sign out</button></div></div>}
+      <nav className="work-mobile">{visibleTabs.slice(0,4).map(nav)}<button onClick={()=>setProfileOpen(!profileOpen)}><span>•••</span>More</button></nav>
+      <main>
+      {[...visibleTabs, tabs.find(t=>t.id==='settings')!].map((tab) => <section key={tab.id} hidden={tab.id==='slips'?!['slips','overview','matches','ledger'].includes(current):current!==tab.id} ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>{tab.id === 'slips' ? <SlipsView section={section} navigate={select} onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'settings' ? <SettingsView onBack={()=>select('slips')} onLogout={()=>void logout()} /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}</section>)}
+    </main></div>
+  </div>;
 }
 
 const app = document.getElementById('app');

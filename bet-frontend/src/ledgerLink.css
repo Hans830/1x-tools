@@ -1,0 +1,7 @@
+.ledger-set{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.ledger-set label{display:grid;gap:4px;max-width:100%;font-size:13px;font-weight:600}
+.ledger-set select{max-width:100%;min-width:0;width:260px}
+.ledger-set small{flex:1 1 200px;color:var(--muted)}
+.ledger-status{flex-wrap:wrap;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.ledger-feed{max-height:290px;overflow:auto}
+.ledger-feed p{font-size:13px;border-top:1px solid var(--line);padding-top:8px}

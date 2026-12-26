@@ -20,12 +20,25 @@ export function fixtureLabel(key:string):string {
 export function keyFor(result:SlipResult,name:string):string {
   return fixtureKey(name,result.matches?.find(m=>m.home+' vs '+m.away===name));
 }
+const automatic=new WeakMap<Outcomes,Set<string>>();
+export function withFeed(feed:Outcomes,manual:Outcomes):Outcomes {
+  const values={...feed,...manual};
+  automatic.set(values,new Set(Object.keys(feed).filter(key=>!Object.hasOwn(manual,key))));
+  return values;
+}
+export function fromFeed(values:Outcomes|undefined,key:string){
+  return !!values&&automatic.get(values)?.has(key);
+}
 export function forSet(result:SlipResult,values:Outcomes):Outcomes {
   const settled={...result.settledEvents};
+  const feed=new Set<string>();
+  automatic.set(settled,feed);
   const names=new Set(result.slips.flatMap(s=>s.events.map(e=>e.match)));
   for(const match of result.matches??[])names.add(match.home+' vs '+match.away);
   for(const name of names){
-    const value=values[keyFor(result,name)];
+    const key=keyFor(result,name);
+    if(fromFeed(values,key))feed.add(name);
+    const value=values[key];
     if(typeof value==='string')settled[name]=value;
   }
   return settled;
