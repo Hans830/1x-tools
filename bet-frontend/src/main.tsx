@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import { mountProfit } from './views/profit';
-import { DEFAULT_SPORTS, ResultView, SlipsView, type SportInfo } from './views/SlipsView';
+import { DEFAULT_SPORTS, ResultView, SavedResultView, SlipsView, type SportInfo } from './views/SlipsView';
 import { cacheSlipSet, type SlipResult } from './api';
 import { fetchSharedSet, syncNow } from './sync';
 import { allRecords, putRecord, setStorageScope } from './localStore';
@@ -106,7 +106,13 @@ function SettingsView({ onBack, onLogout }: { onBack: () => void; onLogout: () =
       request.onerror = () => reject(request.error);
     });
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('records', 'readwrite'); tx.objectStore('records').clear();
+      const tx = db.transaction('records', 'readwrite'); const rows=tx.objectStore('records').openCursor();
+      rows.onsuccess=()=>{
+        const cursor=rows.result;
+        if(!cursor)return;
+        if(cursor.value.kind!=='match-results')cursor.delete();
+        cursor.continue();
+      };
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
     });
@@ -115,7 +121,7 @@ function SettingsView({ onBack, onLogout }: { onBack: () => void; onLogout: () =
     setMessage('Local history and drafts were deleted from this device.');
   };
   return <section className="settings-page"><button type="button" className="secondary-action" onClick={onBack}>← Back</button><h2>Settings</h2><div className="card"><h3>Stake rounding</h3><label className="field"><span>Rounding exponent (−2 = hundredths, 2 = hundreds)</span><select value={stakeExponent} onChange={e => { const n = Number(e.target.value); setStakeExponent(n); updateStakeExponent(n); }}>{Array.from({length: 19}, (_, i) => i - 12).map(n => <option key={n} value={n}>{n}</option>)}</select></label><p className="muted">Display and clipboard only; saved values are unchanged.</p></div><div className="card"><h3>Signed-in devices</h3>{sessionError && <p className="bad">{sessionError}</p>}{sessionsLoading ? <p className="muted">Loading signed-in devices…</p> : sessions.length ? <div className="account-list">{sessions.map((session) => <div key={session.id}><strong>{session.deviceName}{session.current ? ' · This device' : ''}</strong><span>{session.ipAddress || 'IP unavailable'} · signed in {session.createdAt ? new Date(session.createdAt).toLocaleString() : 'unknown'} · last active {new Date(session.lastSeenAt).toLocaleString()} · {session.userAgent}</span><button type="button" onClick={() => void revoke(session).catch((error: unknown) => setSessionError(error instanceof Error ? error.message : String(error)))}>Revoke</button></div>)}</div> : <p className="muted">No session details are available yet.</p>}</div><div className="card"><h3>Local data</h3>
-    <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser.</p>
+    <p className="muted">Delete this account’s saved local history, catalogs and drafts from this browser. Match results are kept.</p>
     <button type="button" onClick={() => void clearLocal().catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : String(reason)))}>Delete local history</button>
     {message && <p className="muted" role="status">{message}</p>}</div></section>;
 }
@@ -327,7 +333,7 @@ function App(): React.JSX.Element {
   if (new URLSearchParams(location.search).has('view')) return <main className="public-view"><h1>Shared bet slips</h1>{publicError ? <p className="bad">{publicError}</p> : publicResult ? <ResultView result={publicResult} readOnly /> : <p>Loading shared slips…</p>}</main>;
   if (!account) return <AuthGate notice={authNotice} onAccount={(current) => void signedIn(current)} />;
   if (account.mustChangePassword) return <PasswordChangeGate account={account} onChanged={()=>{const updated={...account,mustChangePassword:false};setAccount(updated);localStorage.setItem('bet:account-profile',JSON.stringify(updated));}} />;
-  if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <ResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
+  if (savedViewId) return <main className="public-view saved-slip-page"><button type="button" className="secondary-action" onClick={returnToSlips}>← Back to slips</button><h1>Saved bet slips</h1>{savedError ? <p className="bad">{savedError}</p> : savedResult ? <SavedResultView result={savedResult} onChange={(changed) => void saveOpenedResultChange(changed).catch((reason: unknown) => setSavedError(reason instanceof Error ? reason.message : String(reason)))} /> : <p className="muted">Loading saved slips…</p>}</main>;
 
   const visibleTabs = tabs.filter((tab) => tab.id !== 'settings' && (tab.id !== 'admin' || account.admin) && (tab.id !== 'sports' || account.admin));
   return <>

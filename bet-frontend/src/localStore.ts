@@ -66,9 +66,9 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
   return new Promise((resolve, reject) => {
     const tx = database.transaction(STORE, mode);
     const request = action(tx.objectStore(STORE));
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Local data operation failed'));
-    tx.oncomplete = () => database.close();
+    tx.oncomplete = () => {database.close();resolve(request.result);};
+    tx.onabort = () => {database.close();reject(tx.error ?? new Error("Local write aborted"));};
     tx.onerror = () => reject(tx.error ?? new Error('Local data transaction failed'));
   });
 }
@@ -140,16 +140,21 @@ function removeSynced(limit: number): Promise<number> {
   return db().then(database => new Promise<number>((resolve, reject) => {
     const tx = database.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
+    // Result history has its own lifetime and must not evict ordinary records.
+    const changes = store.count(IDBKeyRange.bound('outcome:', 'outcome:\uffff'));
+    const legacy = store.count('global-match-results');
+    const archive = store.count('outcome-history-cache');
     const count = store.count();
     let removed = 0;
     count.onsuccess = () => {
-      const excess = count.result - limit;
+      const excess = count.result - changes.result - legacy.result - archive.result - limit;
       if (excess <= 0) return;
       const request = store.index('updatedAt').openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) return;
-        if ((cursor.value as LocalRecord).syncedAt) {
+        const row=cursor.value as LocalRecord;
+        if (row.syncedAt && row.kind!=='match-results') {
           cursor.delete();
           removed++;
         }

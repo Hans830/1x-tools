@@ -3,7 +3,7 @@ import type { MatchInput, SlipRequest } from './api';
 const normalized = (s: string) => s.trim().toLowerCase();
 export function matchKey(m: MatchInput): string {
     return m.home.trim() && m.away.trim()
-        ? JSON.stringify([normalized(m.home), normalized(m.away)]) : `id:${m.id}`;
+        ? JSON.stringify([normalized(m.home), normalized(m.away), ...(m.startTime ? [m.startTime] : [])]) : `id:${m.id}`;
 }
 export function uniqueMatches(matches: MatchInput[]): MatchInput[] {
     return [...new Map(matches.map(m => [matchKey(m), m])).values()];

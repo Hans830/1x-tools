@@ -107,6 +107,12 @@ public class BetApiController {
             if (payload.isMissingNode()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Record payload is required.");
             String payloadJson = mapper.writeValueAsString(payload);
             var existing = syncRecords.findByClientIdAndRecordId(clientId, id);
+            if (existing.isPresent() && kind.equals("match-results") && id.startsWith("outcome:")) {
+                if (!existing.get().getPayload().equals(payloadJson))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Result change ID already used.");
+                accepted.add(id);
+                continue;
+            }
             if (existing.isPresent()) {
                 existing.get().replace(kind, createdAt, updatedAt, payloadJson);
                 syncRecords.save(existing.get());
@@ -190,6 +196,17 @@ public class BetApiController {
         slipSets.delete(entity);
         redis.delete("bet:view:" + oldViewKey);
         redis.delete("bet:slips:" + requestHash);
+    }
+
+    public record OutcomeChange(String id, Instant updatedAt, JsonNode payload) {}
+
+    // Independent of the lifetime of a slip set. Include pre-upgrade per-device maps.
+    @GetMapping("/match-results")
+    public List<OutcomeChange> matchResults(jakarta.servlet.http.HttpServletRequest request) {
+        String prefix = auth.requireAccount(request).getId() + ":";
+        return syncRecords.findAllByClientIdStartingWithAndKindOrderByUpdatedAtAscIdAsc(prefix, "match-results")
+                .stream().map(row -> new OutcomeChange(row.getRecordId(), row.getUpdatedAt(),
+                        readJson(row.getPayload()))).toList();
     }
 
     @GetMapping("/catalog/{kind}")

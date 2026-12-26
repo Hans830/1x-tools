@@ -1,3 +1,4 @@
+import {fixtureLabel,forSet,keyFor,resultRecord,restoreResults} from '../matchResults';
 import {stakeText, stakeCopy} from '../stakeDisplay';
 import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent} from 'react';
 import {
@@ -495,13 +496,13 @@ function collectGlobalMatches(records: SetRecord[], globalOutcomes: Record<strin
         if (!result) continue;
         for (const m of result.matches ?? []) {
             const name = `${m.home} vs ${m.away}`;
-            const row = rowFor(name);
+            const row = rowFor(keyFor(result,name));
             outcomeNames(m).forEach(outcome => row.outcomes.add(outcome));
             row.resultValue = row.resultValue || result.settledEvents?.[name] || '';
         }
         for (const slip of result.slips) {
             for (const e of slip.events) {
-                const row = rowFor(e.match);
+                const row = rowFor(keyFor(result,e.match));
                 row.outcomes.add(e.event);
                 row.resultValue = row.resultValue || result.settledEvents?.[e.match] || '';
             }
@@ -523,7 +524,7 @@ function displayResultFor(record: SetRecord, globalOutcomes: Record<string, stri
     if (!result) return null;
     return {
         ...withSetMetadata(result, [data.request, ...(data.extraRequests ?? [])], result.combinedFromCount ?? data.combinedFromCount),
-        settledEvents: {...(result.settledEvents ?? {}), ...globalOutcomes}
+        settledEvents: forSet(result,globalOutcomes)
     };
 }
 
@@ -1094,8 +1095,8 @@ function MatchResultsPopup({slip, result, outcomes, onSelect, onClose}: {
             return <label className="field" key={name}>
                 <span>{name}</span>
                 <select
-                    value={outcomes[name] ?? result.settledEvents?.[name] ?? ''}
-                    onChange={e => onSelect(name, e.target.value)}
+                    value={outcomes[keyFor(result,name)] ?? result.settledEvents?.[name] ?? ''}
+                    onChange={e => onSelect(keyFor(result,name), e.target.value)}
                 >
                     <option value="">Not decided</option>
                     {[...options].map(option =>
@@ -1453,6 +1454,11 @@ function MatchEditor({match, teams, sports, onChange, onCreateTeam, onRemove}: {
                 </div>
             </label>
         </div>
+        <label className="field">Kickoff (optional)
+            <input type="datetime-local" value={match.startTime?.slice(0,16)??''}
+                onChange={e=>onChange({...match,startTime:e.target.value||undefined})}/>
+            <small>Use the same kickoff across sets. Choose a different date for a rematch.</small>
+        </label>
         <OutcomeEditor names={names}
                        onAdd={() => setNames([...names, 'New outcome'])}
                        onRename={(index, value) => setNames(names.map((item, i) => i === index ? value : item))}
@@ -1514,20 +1520,63 @@ function useRemoteSets(): { remoteHistory: SlipResult[]; removeRemote: (id: stri
     return {remoteHistory, removeRemote};
 }
 
+function useMatchResults(onError:(message:string)=>void){
+    const [globalOutcomes, setGlobalOutcomes] = useState<Record<string, string>>({});
+
+    const revision=useRef(0);
+    useEffect(()=>{
+        let active=true;
+        const owner=localStorage.getItem('bet:active-account');
+        const refresh=async(remote:boolean)=>{
+            const token=++revision.current;
+            try {
+                const restored=await restoreResults(owner,remote);
+                if(active&&token===revision.current&&restored)setGlobalOutcomes(restored);
+            } catch(error) {
+                if(active&&navigator.onLine)onError(errorMessage(error));
+            }
+        };
+        const online=()=>{if(active&&navigator.onLine)void refresh(true);};
+        void refresh(false).then(online);
+        window.addEventListener('online',online);
+        window.addEventListener('focus',online);
+        return ()=>{active=false;window.removeEventListener('online',online);window.removeEventListener('focus',online);};
+    },[]);
+
+    const setMatchOutcome = async (name: string, event: string): Promise<void> => {
+        try {
+            const owner=localStorage.getItem('bet:active-account');
+            const change=resultRecord(name,event);
+            await putRecord(change);
+            if(owner!==localStorage.getItem('bet:active-account'))return;
+            ++revision.current;
+            setGlobalOutcomes(previous=>({...previous,[name]:event}));
+            if(navigator.onLine)void syncNow().catch(()=>onError('Result saved locally. Sync will retry.'));
+        } catch(error){onError(errorMessage(error));}
+    };
+
+    return {globalOutcomes,setMatchOutcome};
+}
+
+export function SavedResultView({result,onChange}:{result:SlipResult;onChange:(changed:SlipResult)=>void}):JSX.Element{
+    const [message,setMessage]=useState('');
+    const {globalOutcomes,setMatchOutcome}=useMatchResults(setMessage);
+    useEffect(()=>startPeriodicSync(),[]);
+    return <>{message&&<p role="status">{message}</p>}
+      <ResultView result={{...result,settledEvents:forSet(result,globalOutcomes)}} outcomes={globalOutcomes}
+        onSelectOutcome={(key,value)=>void setMatchOutcome(key,value)} onChange={onChange}/>
+    </>;
+}
+
 function useCatalog(onError: (message: string) => void) {
     const [teams, setTeams] = useState<TeamInfo[]>([]);
     const [sports, setSports] = useState<SportInfo[]>(DEFAULT_SPORTS);
     const [loaded, setLoaded] = useState(false);
-    const [globalOutcomes, setGlobalOutcomes] = useState<Record<string, string>>({});
-
+    const {globalOutcomes,setMatchOutcome}=useMatchResults(onError);
     useEffect(() => {
         let active = true;
         void allRecords().then(async (records) => {
             if (!active) return;
-            const savedOutcomes = records.find(r => r.id === 'global-match-results');
-            if (savedOutcomes && savedOutcomes.payload && typeof savedOutcomes.payload === 'object') {
-                setGlobalOutcomes(savedOutcomes.payload as Record<string, string>);
-            }
             const teamRecord = records.find((r) => r.id === 'teams-catalog');
             const localTeams = teamRecord && Array.isArray(teamRecord.payload) ? teamRecord.payload as (TeamInfo | string)[] : [];
             let remoteTeams: TeamInfo[] | undefined;
@@ -1561,21 +1610,6 @@ function useCatalog(onError: (message: string) => void) {
     };
 
     const saveTeam = (team: TeamInfo): void => saveTeams([...new Map([...teams, team].map(t => [t.name.toLowerCase(), t])).values()]);
-    const setMatchOutcome = async (name: string, event: string): Promise<void> => {
-        const next = {...globalOutcomes};
-        next[name] = event;
-        setGlobalOutcomes(next);
-        const ts = nowIso();
-        await putRecord({
-            id: 'global-match-results',
-            kind: 'match-results',
-            createdAt: ts,
-            updatedAt: ts,
-            payload: next
-        });
-        if (navigator.onLine) void syncNow();
-    };
-
     return {teams, sports, loaded, globalOutcomes, saveTeam, saveTeams, setMatchOutcome};
 }
 
@@ -2121,7 +2155,7 @@ function GlobalResultsPanel({matches, onSelect}: {
         <p className="muted compact">Choose outcomes once here; they update every slip set containing that match.</p>
         <div className="settlement-list">{matches.map(([name, data]) =>
             <label className={`field ${data.resultValue ? 'result-decided' : ''}`} key={name}>
-                <span>{name}{!data.resultValue && <small>Open</small>}</span>
+                <span>{fixtureLabel(name)}{!data.resultValue && <small>Open</small>}</span>
                 <select
                     value={[...data.outcomes].find(o => normalizeOutcome(o) === normalizeOutcome(data.resultValue)) ?? ''}
                     onChange={e => onSelect(name, e.target.value)}>
@@ -2300,6 +2334,12 @@ function SlipListScreen({library, globalOutcomes, syncStatus, onSelectOutcome, o
         </div>
         <SetFilters filters={library.filters}/>
         <GlobalResultsPanel matches={library.globalMatches} onSelect={onSelectOutcome}/>
+        <details className="card settlement-panel">
+            <summary><strong>Saved match results</strong> · {Object.values(globalOutcomes).filter(Boolean).length}</summary>
+            <p className="muted">Results remain available after deleting a set. Fixtures without a start time share the same team names.</p>
+            <div className="settlement-list">{Object.entries(globalOutcomes).filter(([,v])=>v).map(([key,value])=>
+                <div key={key}><strong>{fixtureLabel(key)}</strong> · {formatOutcome(value)}</div>)}</div>
+        </details>
         {filteredSets.length > 1 && <CombineToolbar filteredIds={filteredSets.map(r => r.id)}
                                                     selectedCount={library.selectedSetIds.length}
                                                     onSelectAll={library.setSelectedSetIds}
@@ -2569,10 +2609,7 @@ export function SlipsView({onOpenSaved: _onOpenSaved}: { onOpenSaved: (result: S
                 {builder.result && <ResultView
                     result={{
                         ...builder.result,
-                        settledEvents: {
-                            ...builder.result.settledEvents,
-                            ...catalog.globalOutcomes
-                        }
+                        settledEvents: forSet(builder.result,catalog.globalOutcomes)
                     }}
                     outcomes={catalog.globalOutcomes}
                     onSelectOutcome={(name, event) => {

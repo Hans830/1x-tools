@@ -19,6 +19,16 @@ class StorageTest {
         records.save(new SyncRecordEntity(client, payload, kind, TIME, TIME.plusSeconds(seconds), payload));
     }
 
+    @Test void resultHistoryCombinesDevicesButNeverAccountsOrOtherKinds() {
+        save("a:desktop", "match-results", 200, "correction");
+        save("a:phone", "match-results", 1, "initial");
+        save("aa:desktop", "match-results", 2, "foreign");
+        save("a:desktop", "slip-set", 3, "set");
+        assertEquals(java.util.List.of("initial","correction"),
+                records.findAllByClientIdStartingWithAndKindOrderByUpdatedAtAscIdAsc("a:", "match-results")
+                       .stream().map(SyncRecordEntity::getPayload).toList());
+    }
+
     @Test void catalogSelectsLatestWithinAccountAndKind() {
         save("a:one", "teams", 1, "old");
         save("a:two", "teams", 5, "new");
