@@ -77,3 +77,21 @@ body{font-size:14px;font-variant-numeric:tabular-nums}
  .work-body .ledger-set select{max-width:100%;min-width:0}
  .work-body .slip-header{flex-wrap:wrap}
 }
+
+.work-rail{background:white;color:var(--text);border-right:1px solid var(--line);padding:18px 9px}
+.work-shell .work-rail button{font-size:13px;color:#53617b;padding:9px}
+.work-shell .work-rail button:hover,.work-shell .work-rail [aria-current=page]{background:#edf2ff;color:#3155ca}
+.work-rail small{color:#66728a}
+.work-menu .toggle-tools-dock{display:none}
+.bet-dates.card .period-picker{width:auto;display:flex;flex-wrap:wrap;min-width:0}
+.bet-dates.card .period-picker label{display:flex;flex-direction:row}
+.bet-dates.card .period-picker input{min-height:0}
+[role=dialog] :is(h2,h3){cursor:move;touch-action:none}
+@media(min-width:1000px){.work-shell:not(.slim){grid-template-columns:176px minmax(0,1fr)}}
+@media(max-width:760px){
+ .work-menu .toggle-tools-dock{display:flex}
+ .work-shell .work-mobile button{font-size:0;min-height:46px}
+ .work-shell .work-mobile button span{font-size:18px}
+ .work-mobile.mini{left:auto;right:10px;bottom:10px;width:54px;border-radius:14px;grid-template-columns:1fr}
+ .work-shell .work-mobile.mini button:not(:last-child){display:none}
+}

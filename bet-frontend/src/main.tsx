@@ -1,3 +1,4 @@
+import './moveDialogs';
 import {getStakeExponent, setStakeExponent} from './stakeDisplay';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -193,6 +194,7 @@ function App(): React.JSX.Element {
   const [savedResult, setSavedResult] = useState<SlipResult | null>(null);
   const [savedError, setSavedError] = useState('');
   const panelRefs = useRef(new Map<TabId, HTMLElement>());
+  const [hideDock,dock]=useState(()=>localStorage.getItem('tools-dock')==='hidden');
   const [profileOpen, setProfileOpen] = useState(false);
   const [topPanelOpen, setTopPanelOpen] = useState(()=>localStorage.getItem('tools-nav')!=='hidden');
   const [online,setOnline]=useState(navigator.onLine);
@@ -357,7 +359,7 @@ function App(): React.JSX.Element {
     sports:'M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20 M2 12h20 M12 2v20',
     admin:'M12 2l9 4v6q-1 6-9 10Q4 18 3 12V6z M8 12l3 3 5-6',
     settings:'M3 7h18 M3 17h18 M8 4v6 M16 14v6'};
-  const nav=(tab:typeof tabs[number])=><button key={tab.id} aria-current={current===tab.id?'page':undefined} onClick={()=>select(tab.id)}>
+  const nav=(tab:typeof tabs[number])=><button key={tab.id} aria-label={tab.title} aria-current={current===tab.id?'page':undefined} onClick={()=>select(tab.id)}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={paths[tab.id]}/></svg>{tab.title}</button>;
   const section=current==='overview'||current==='matches'||current==='ledger'?current:'slips';
   return <div className={'work-shell'+(topPanelOpen?'':' slim')}>
@@ -374,8 +376,8 @@ function App(): React.JSX.Element {
         <button className="work-user" aria-label="Account and more" onClick={()=>setProfileOpen(!profileOpen)}>{account.username.slice(0,1).toUpperCase()}</button>
       </header>
       {profileOpen&&<div className="work-scrim" onClick={()=>setProfileOpen(false)}><div className="work-menu" role="dialog" aria-label="Account menu" onClick={e=>e.stopPropagation()}>
-      <b>{account.username}</b>{[...visibleTabs.slice(4),tabs[tabs.length-1]!].map(nav)}<button onClick={()=>void logout()}>Sign out</button></div></div>}
-      <nav className="work-mobile">{visibleTabs.slice(0,4).map(nav)}<button onClick={()=>setProfileOpen(!profileOpen)}><span>•••</span>More</button></nav>
+      <b>{account.username}</b><button className="toggle-tools-dock" onClick={()=>{localStorage.setItem('tools-dock',hideDock?'visible':'hidden');dock(!hideDock);setProfileOpen(false)}}>{hideDock?'Show bottom bar':'Hide bottom bar'}</button>{[...visibleTabs.slice(hideDock?0:4),tabs[tabs.length-1]!].map(nav)}<button onClick={()=>void logout()}>Sign out</button></div></div>}
+      <nav className={hideDock?"work-mobile mini":"work-mobile"}>{visibleTabs.slice(0,4).map(nav)}<button aria-label="More" onClick={()=>setProfileOpen(!profileOpen)}><span>☰</span>More</button></nav>
       <main>
       {[...visibleTabs, tabs.find(t=>t.id==='settings')!].map((tab) => <section key={tab.id} hidden={tab.id==='slips'?!['slips','overview','matches','ledger'].includes(current):current!==tab.id} ref={(node) => { if (node) panelRefs.current.set(tab.id, node); else panelRefs.current.delete(tab.id); }}>{tab.id === 'slips' ? <SlipsView section={section} navigate={select} onOpenSaved={openSaved} /> : tab.id === 'sports' ? <SportsView /> : tab.id === 'admin' ? <AdminView /> : tab.id === 'settings' ? <SettingsView onBack={()=>select('slips')} onLogout={()=>void logout()} /> : tab.id === 'tools' ? <div className="tools-view"><details className="card tools-section" open><summary>Stake calculator</summary><div ref={stakeRef} /></details><details className="card tools-section"><summary>Profit calculator</summary><div ref={profitRef} /></details></div> : null}</section>)}
     </main></div>
