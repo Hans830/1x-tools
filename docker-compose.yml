@@ -28,8 +28,11 @@ services:
     restart: unless-stopped
 
   backend:
+    volumes:
+      - review_images:/app/feedback-images
     build: ./backend
     environment:
+      REVIEW_IMAGE_DAYS: ${REVIEW_IMAGE_DAYS:-90}
       DATABASE_URL: jdbc:postgresql://postgres:5432/bets
       DATABASE_USER: bets
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set a unique DATABASE_PASSWORD in .env}
@@ -86,6 +89,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  review_images:
   bet_postgres:
   bet_redis:
   bet_tailscale_state:

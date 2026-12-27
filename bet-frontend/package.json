@@ -18,6 +18,8 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "fflate": "^0.8.2",
+    "html2canvas": "npm:html2canvas-pro@^1.6.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }
