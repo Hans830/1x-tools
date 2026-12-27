@@ -92,23 +92,52 @@ function restakeGroup(slips: Slip[], plan: StakePlan, indices: Set<number>): Sli
 }
 
 export function refreshEditedTotals(result: SlipResult, slips: Slip[], matches = result.matches): SlipResult {
+  return summarizeStakes({...result, matches, manuallyEdited:true, cached:false},slips);
+}
+
+type Entries = NonNullable<Slip['flowEntries']>;
+export function flowStake(entries:Entries){
+  return entries.reduce((sum,e)=>sum+Math.round(e.amount*100),0)/100;
+}
+export function flowPayout(entries:Entries,bonus:number){
+  // Each flow settles separately, including rounding to hundredths.
+  return entries.reduce((sum,e)=>{
+    const cents=e.amount*e.multiplier*bonus*100;
+    return sum+Math.round(cents+Number.EPSILON*cents*2);
+  },0)/100;
+}
+export function effectiveSlip(slip:Slip):Slip{
+  const entries=slip.flowEntries;
+  if(!entries?.length)return slip;
+  const stake=flowStake(entries);
+  const payout=flowPayout(entries,Math.max(1,slip.accumulatorBonus||1));
+  return {...slip,stake,payout,multiplier:stake?payout/stake:slip.multiplier};
+}
+
+// Never overwrite the original target used by the remaining-payout calculator.
+export function liveSummary(result:SlipResult):SlipResult{
+  if(!result.slips.some(s=>s.flowEntries?.length||s.placed))return result;
+  return summarizeStakes(result,result.slips.map(effectiveSlip));
+}
+
+function summarizeStakes(result:SlipResult,slips:Slip[]):SlipResult{
   const totalStake = slips.reduce((n,s) => n + s.stake,0);
   const plans = result.stakePlans ?? [];
   const bonusPlans = plans.filter(p => p.method === 'Bonus');
-  const totalBonusAmount = bonusPlans.reduce((n,p) => n + (slips.find(s => s.stakePlanId === p.id && s.bonusSlip)?.stake ?? 0), 0);
+  const totalBonusAmount = !plans.length ? ((result.totalBonusAmount??0)>0 && slips.some(s=>s.bonusSlip) ? slips.reduce((n,s)=>n+(s.bonusSlip?s.stake:0),0) : result.totalBonusAmount??0) : bonusPlans.reduce((n,p) => n + (slips.find(s => s.stakePlanId === p.id && s.bonusSlip)?.stake ?? 0), 0);
   const totalNonBonusStake = totalStake - totalBonusAmount;
   // Same conservative minimum-ticket payout convention as generation, per original parameter group.
-  const payout = plans.reduce((n,p) => {
+  const payout = !plans.length ? (slips.length?Math.min(...slips.map(s=>s.payout)):0) : plans.reduce((n,p) => {
     const group = slips.filter(s => s.stakePlanId === p.id);
     return n + (group.length ? Math.min(...group.map(s => s.payout)) : 0);
   },0);
   const profit = payout - totalNonBonusStake;
-  return refreshFilterOutput({ ...result, slips, matches, manuallyEdited: true, cached: false,
+  return refreshFilterOutput({ ...result, slips,
     totalStake, totalNonBonusStake, payout, profit,
     profitability: totalStake ? payout / totalStake : 0,
     profitPercent: totalNonBonusStake ? profit / totalNonBonusStake * 100 : 0,
     lossPercent: totalStake ? (totalStake - payout) / totalStake * 100 : 0,
-    bonusParameterCount: bonusPlans.length, totalBonusAmount }
+    bonusParameterCount: plans.length?bonusPlans.length:result.bonusParameterCount, totalBonusAmount }
   );
 }
 

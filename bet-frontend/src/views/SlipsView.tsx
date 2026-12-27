@@ -18,7 +18,7 @@ import {
 import {allRecords, deleteRecord, putRecord, type LocalRecord} from '../localStore';
 import {startPeriodicSync, subscribeSync, syncNow, type SyncStatus} from '../sync';
 import {generateSlipSet, validateMatchInputs, newViewKey} from '../domain';
-import {applyFormula, attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
+import {effectiveSlip,liveSummary,flowStake,flowPayout,applyFormula, attachLegacyPlan, canEditSlip, changeSlipEvent, markBonusSlip, summarizeSelected, type SlipEvent} from '../slipEdits';
 
 import {evaluateMathExpression} from '../math';
 import {applySharedOdds, matchKey, uniqueMatches, refreshRequest, type SharedOdds} from '../sharedMatches';
@@ -229,14 +229,6 @@ const eventId = (event: { match: string; event: string }): string => `${event.ma
 
 function accumulatorBonusOf(slip: Slip): number {
     return slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : 1;
-}
-
-function flowPayout(entries: FlowEntry[], bonus: number): number {
-    return entries.reduce((sum, item) => sum + item.amount * item.multiplier * bonus, 0);
-}
-
-function flowStake(entries: FlowEntry[]): number {
-    return entries.reduce((sum, item) => sum + item.amount, 0);
 }
 
 function amountToReach(payout: number, multiplier: number, bonus: number): string {
@@ -982,7 +974,9 @@ function useSlipFullscreen() {
     return {fullscreenKey, enter, leave};
 }
 
-function ResultSummary({result}: { result: SlipResult }): JSX.Element {
+function ResultSummary({result:plan}: { result: SlipResult }): JSX.Element {
+    const result=liveSummary(plan);
+    const count=plan.slips.filter(s=>s.flowEntries?.length).length;
     const profitPercent = result.profitPercent ?? (result.totalNonBonusStake > 0 ? result.profit / result.totalNonBonusStake * 100 : 0);
     const payoutPercent = result.totalStake > 0
     ? result.payout / result.totalStake * 100
@@ -993,6 +987,7 @@ function ResultSummary({result}: { result: SlipResult }): JSX.Element {
             <div><span className="eyebrow">Slip set summary</span><h2>{result.slips.length} slips</h2></div>
             <span className="summary-badge">{result.cached ? 'Saved result' : 'Created on this device'}</span>
         </div>
+        {count>0&&<p className="muted compact">Using recorded flows for {count} of {plan.slips.length} slips. Other slips use their own stakes. Payout uses the lowest return per stake plan.</p>}
         <div className="summary-grid">
             <div><span>Total payout</span><strong>{money(result.payout)}</strong></div>
             <div><span>Total stake</span><strong>{stakeText(result.totalStake)}</strong></div>
@@ -1035,6 +1030,7 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
 }): JSX.Element {
     const bonus = slip.accumulatorBonus && slip.accumulatorBonus > 1 ? slip.accumulatorBonus : null;
     const status = slipStatus(slip, result.settledEvents);
+    const actual=effectiveSlip(slip);
     return <header className="slip-header">
         <PlacementControl result={result} slip={slip}><label className="placed-check">
             <input type="checkbox" checked={slip.placed ?? false} disabled={readOnly || result.locked}
@@ -1043,8 +1039,8 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
         </label></PlacementControl>
         <div className="slip-multiplier-block">
             <span className="eyebrow">Slip {position + 1}{slip.bonusSlip && <small className="bonus-match-tag">Bonus slip · no accumulator bonus</small>}</span>
-            <strong className="slip-multiplier">{formatMultiplier(slip.multiplier)}×</strong>
-            {bonus && <small
+            <strong className="slip-multiplier">{formatMultiplier(actual.multiplier)}×</strong>
+            {bonus && actual===slip && <small
                 className="multiplier-breakdown">{formatMultiplier(slip.multiplier / bonus)} × {bonus.toFixed(2)}</small>}
         </div>
         <span className={`settlement-badge ${status.toLowerCase()}`}>{status}</span>
@@ -1054,10 +1050,11 @@ function SlipHeader({slip, position, result, readOnly, onChange, onSetResults}: 
             </button>
         )}
         <div className="slip-financials">
-            <span>Stake <strong>{stakeText(slip.stake)}</strong>
-                {bonus && <small>{stakeText(slip.baseStake ?? slip.stake)} × {bonus.toFixed(2)}</small>}</span>
-            <span>Payout <strong>{money(slip.payout)}</strong>
-                {bonus && <small>{money(slip.basePayout ?? slip.payout)} × {bonus.toFixed(2)}</small>}</span>
+            {actual!==slip&&<small>Recorded flows · target {money(slip.payout)}</small>}
+            <span>Stake <strong>{stakeText(actual.stake)}</strong>
+                {bonus && actual===slip && <small>{stakeText(slip.baseStake ?? slip.stake)} × {bonus.toFixed(2)}</small>}</span>
+            <span>Payout <strong>{money(actual.payout)}</strong>
+                {bonus && actual===slip && <small>{money(slip.basePayout ?? slip.payout)} × {bonus.toFixed(2)}</small>}</span>
         </div>
     </header>;
 }
@@ -2273,6 +2270,7 @@ function SetListCard({
     const label = status.charAt(0).toUpperCase() + status.slice(1);
     const combinedCount = slipResult?.combinedFromCount ?? data.combinedFromCount ?? 1;
     const display = displayResultFor(record, globalOutcomes);
+    const summary=slipResult&&liveSummary(slipResult);
 
     return <details className="card set-list-card"
                     onDoubleClick={e => {
@@ -2295,7 +2293,7 @@ function SetListCard({
             <span className={`status-tag ${status}`}>{label}</span>
             {combinedCount > 1 && <span className="status-tag combined-tag">Combined · {combinedCount} sets</span>}
             <small>Created {new Date(record.createdAt).toLocaleString()}</small>
-            {slipResult && <small>Payout {money(slipResult.payout)} · Stake {stakeText(slipResult.totalStake)}</small>}
+            {summary && <small>Payout {money(summary.payout)} · Stake {stakeText(summary.totalStake)}</small>}
         </summary>
         <SetCardActions record={record} slipResult={slipResult} archived={status === 'archived'}
                         shareOpen={library.shareId === record.id} library={library}/>
