@@ -5,3 +5,19 @@
 .ledger-status{flex-wrap:wrap;font-size:12px;white-space:normal;overflow-wrap:anywhere}
 .ledger-feed{max-height:290px;overflow:auto}
 .ledger-feed p{font-size:13px;border-top:1px solid var(--line);padding-top:8px}
+
+.assign-panel,.bet-accounts{margin-block:8px;min-width:0}
+.assign-panel summary,.bet-accounts summary{cursor:pointer;font-weight:650;padding:7px 0}
+.assign-row,.bet-accounts label,.assign-row label,.assign-row form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bet-accounts label{padding:8px 0}
+.assign-row{padding:12px 0;border-top:1px solid var(--line);justify-content:space-between}
+.assign-row small{display:block;color:var(--muted)}
+.assign-row input[type=number]{width:120px}
+.assign-row input[type=checkbox],.bet-accounts input{width:19px;height:19px;flex:none}
+.assign-panel .ledger-set select{width:min(230px,100%);min-height:40px}
+@media(max-width:620px){.assign-row label{flex-basis:100%}.assign-row button,.bet-accounts label{min-height:42px}}
+.bet-dates{padding:10px;margin-bottom:12px}
+.bet-dates>div{display:flex;align-items:end;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bet-dates label{display:grid;font-size:13px;gap:5px}
+.bet-dates input{max-width:160px}
+@media(max-width:620px){.bet-dates button{min-height:40px}.bet-dates>div:first-of-type{overflow:auto;flex-wrap:nowrap}.bet-dates button{white-space:nowrap;flex-shrink:0}}

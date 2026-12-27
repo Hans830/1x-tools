@@ -1,3 +1,4 @@
+import {BetDates} from '../BetDates';
 import {Workspace,ResultArchive,type Section} from '../Workspace';
 import {LedgerProvider,LedgerSet,PlacementControl,useTickets} from '../LedgerLink';
 import {asideTiming} from '../asideTiming';
@@ -92,12 +93,6 @@ const NO_MATCH_SCORE = 99;
 
 const nowIso = (): string => new Date().toISOString();
 
-function localDate(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
 
 const errorMessage = (e: unknown): string => e instanceof Error ? e.message : String(e);
 const isOlderThan = (iso: string, days: number): boolean => Date.now() - Date.parse(iso) >= days * DAY_MS;
@@ -246,7 +241,7 @@ function flowStake(entries: FlowEntry[]): number {
 
 function amountToReach(payout: number, multiplier: number, bonus: number): string {
     const raw = payout / (multiplier * bonus);
-    return String(Math.max(0, raw));
+    return Math.max(0, raw).toFixed(2);
 }
 
 type SettlementStatus = 'WON' | 'LOST' | 'PENDING';
@@ -518,6 +513,16 @@ function collectGlobalMatches(records: SetRecord[], globalOutcomes: Record<strin
         .sort((a, b) => Number(Boolean(a[1].resultValue)) - Number(Boolean(b[1].resultValue)) || a[0].localeCompare(b[0]));
 }
 
+function applyPlacements(base:SlipResult,placements:ReturnType<typeof useTickets>):SlipResult {
+    return placements.length?{...base,slips:base.slips.map(s=>{
+        const linked=placements.filter(t=>t.index===s.index);
+        if(!linked.length)return s;
+        const whole=linked.find(t=>t.flow===0);
+        return {...s,placed:true,...(whole?{stake:+whole.stake,payout:+whole.payout}:{}),
+          flowEntries:s.flowEntries?.map((e,i)=>({...e,amount:Number(linked.find(t=>t.flow===i+1)?.stake??e.amount)}))};
+    })}:base;
+}
+
 function placedAmounts(result: SlipResult): number[] {
     return result.slips.filter(slip => slip.placed)
         .flatMap(slip => slip.flowEntries?.length ? slip.flowEntries.map(entry => entry.amount) : [slip.stake]);
@@ -606,7 +611,7 @@ function useFlowPanel(result: SlipResult, slip: Slip, onChange?: (result: SlipRe
     const multiplierValue = Number(multiplier);
     const multiplierValid = Number.isFinite(multiplierValue) && multiplierValue > 1;
     const stakeValue = evaluateMathExpression(amount);
-    const stakeValid = stakeValue !== null && stakeValue > 0;
+    const stakeValid = stakeValue !== null && stakeValue > 0 && +stakeValue.toFixed(2)===stakeValue;
     const requiredStake = multiplierValid ? remainingPayout / (multiplierValue * bonus) : 0;
     const patchSlip = (patch: Partial<Slip>): void => onChange?.(replaceSlip(result, slip.index, patch));
 
@@ -629,10 +634,10 @@ function useFlowPanel(result: SlipResult, slip: Slip, onChange?: (result: SlipRe
         }
     };
     const recordStake = (): void => {
-        if (!multiplierValid || stakeValue === null || stakeValue <= 0) return;
+        if (!multiplierValid || !stakeValid || stakeValue === null) return;
         patchSlip({
             flowMultiplier: multiplierValue,
-            flowEntries: [...entries, {multiplier: multiplierValue, amount: stakeValue}]
+            flowEntries: [...entries, {multiplier: multiplierValue, amount: stakeValue, placedAt: Date.now()}]
         });
         const nextRemaining = remainingPayout - stakeValue * multiplierValue * bonus;
         setAmount(amountToReach(nextRemaining, multiplierValue, bonus));
@@ -781,7 +786,7 @@ function SlipFlowPanel({result, slip, editable, onChange}: {
                                        flow.recordStake();
                                    }
                                }}/>
-                        {flow.stakeValue !== null && <small className="calc-preview">= {stakeText(flow.stakeValue)}</small>}
+                        {flow.stakeValue !== null && <small className="calc-preview">{flow.stakeValid?'= '+flow.stakeValue.toFixed(2):'Use a positive stake with at most 2 decimals'}</small>}
                     </div>
                 </label>
             </div>
@@ -1284,7 +1289,7 @@ export function ResultView({
     const fullscreen = useSlipFullscreen();
     const placements=useTickets(rawResult.id);
     const base=attachLegacyPlan(rawResult,rawResult.originalStakePolicy);
-    const result=placements.length?{...base,slips:base.slips.map(s=>placements.some(t=>t.index===s.index)?{...s,placed:true}:s)}:base;
+    const result=applyPlacements(base,placements);
     const orderedSlips = orderSlips(result);
     const editable = !readOnly && !result.locked && Boolean(onChange);
     const [selected, setSelected] = useState<number[]>([]);
@@ -2016,8 +2021,8 @@ function useSetLibrary(args: {
     const {history, refresh, say, globalOutcomes, editDraft} = args;
     const {remoteHistory, removeRemote} = useRemoteSets();
     const [statusFilter, setStatusFilter] = useState('all');
-    const [createdFrom, setCreatedFrom] = useState(() => localDate(new Date()));
-    const [createdTo, setCreatedTo] = useState(() => localDate(new Date()));    const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
+    const [createdFrom, setCreatedFrom] = useState('');
+    const [createdTo, setCreatedTo] = useState('');    const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
     const [shareId, setShareId] = useState<string | null>(null);
     const [modifyTarget, setModifyTarget] = useState<SetRecord | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<SetRecord | null>(null);
@@ -2027,7 +2032,7 @@ function useSetLibrary(args: {
         [history, remoteHistory]
     );
     const filteredSets = filterSets(setRecords, {status: statusFilter, from: createdFrom, to: createdTo});
-    const globalMatches = collectGlobalMatches(setRecords, globalOutcomes);
+    const globalMatches = collectGlobalMatches(filterSets(setRecords,{status:"all",from:createdFrom,to:createdTo}), globalOutcomes);
 
     const promoteDraft = async (record: SetRecord): Promise<void> => {
         const data = record.payload as DraftPayload;
@@ -2144,35 +2149,7 @@ function useSetLibrary(args: {
  * 18. List-view components
  * ======================================================================== */
 function SetFilters({filters}: {filters: ReturnType<typeof useSetLibrary>['filters']}): JSX.Element {
-    const selectToday = (): void => {
-        const today = localDate(new Date());
-        filters.setCreatedFrom(today);
-        filters.setCreatedTo(today);
-    };
-
-    const selectTwoDays = (): void => {
-        const today = new Date();
-        const yesterday = new Date(today);
-        yesterday.setDate(today.getDate() - 1);
-        filters.setCreatedFrom(localDate(yesterday));
-        filters.setCreatedTo(localDate(today));
-    };
-    const selectMonth = (): void => {
-        const now = new Date();
-        const first = new Date(now.getFullYear(), now.getMonth(), 1);
-        const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-        filters.setCreatedFrom(localDate(first));
-        filters.setCreatedTo(localDate(last));
-    };
-
     return <div className="slip-set-filters">
-        <div className="date-filter-shortcuts">
-            <button type="button" onClick={selectToday}>Today</button>
-            <button type="button" onClick={selectTwoDays}>Last two days</button>
-            <button type="button" onClick={selectMonth}>This month</button>
-        </div>
-
         <label className="field"><span>Status</span>
             <select value={filters.statusFilter}
                     onChange={e => filters.setStatusFilter(e.target.value)}>
@@ -2183,15 +2160,6 @@ function SetFilters({filters}: {filters: ReturnType<typeof useSetLibrary>['filte
             </select>
         </label>
 
-        <label className="field"><span>Created from</span>
-            <input type="date" value={filters.createdFrom}
-                   onChange={e => filters.setCreatedFrom(e.target.value)}/>
-        </label>
-
-        <label className="field"><span>Created to</span>
-            <input type="date" value={filters.createdTo}
-                   onChange={e => filters.setCreatedTo(e.target.value)}/>
-        </label>
     </div>;
 }
 
@@ -2299,7 +2267,8 @@ function SetListCard({
     onSelectOutcome: (name: string, outcome: string) => void;
 }): JSX.Element {
     const data = record.payload as SavedSlip | DraftPayload;
-    const slipResult = data.result;
+    const linked=useTickets(data.result?.id??'');
+    const slipResult = data.result?applyPlacements(data.result,linked):undefined;
     const status = setStatusOf(record);
     const label = status.charAt(0).toUpperCase() + status.slice(1);
     const combinedCount = slipResult?.combinedFromCount ?? data.combinedFromCount ?? 1;
@@ -2630,8 +2599,11 @@ export function SlipsView({section,navigate,onOpenSaved: _onOpenSaved}: { sectio
     });
     const libraryWithBuilder = {...library, editDraft: builder.editDraft, openSaved: builder.openSaved};
 
+    const period={from:library.filters.createdFrom,to:library.filters.createdTo};
     return <LedgerProvider><div className="slips-view">
-        <Workspace section={section} navigate={navigate} tracked={catalog.tracked} manual={catalog.manual}
+        {!(section==='slips'&&builder.creating)&&<BetDates period={period} caption={section==='matches'?'Fixture kickoff · saved sets by creation':section==='slips'?'Set creation':section==='ledger'?'Placement date':'Placement, creation and kickoff'}
+          onChange={p=>{library.filters.setCreatedFrom(p.from);library.filters.setCreatedTo(p.to)}}/>}
+        <Workspace period={period} section={section} navigate={navigate} tracked={catalog.tracked} manual={catalog.manual}
           sets={library.filteredSets.length} open={library.globalMatches.filter(([,v])=>!v.resultValue).length}
           pending={syncStatus.queued} creating={builder.creating}
           create={()=>{navigate('slips');if(!builder.creating)void builder.newDraft()}}/>

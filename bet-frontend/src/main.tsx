@@ -20,7 +20,7 @@ const tabs: { id: TabId; title: string; mount?: (root: HTMLElement) => void }[] 
   { id:'overview', title:'Overview' },
   { id: 'slips', title: 'Slips' },
   { id:'matches', title:'Matches' },
-  { id:'ledger', title:'Ledger' },
+  { id:'ledger', title:'Accounts' },
   { id: 'tools', title: 'Calculators' },
   { id: 'sports', title: 'Sports' },
   { id: 'admin', title: 'Admin' },

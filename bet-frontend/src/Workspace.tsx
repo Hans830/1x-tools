@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {useLink} from './LedgerLink';
+import {within,type Period} from './BetDates';
+import {useLink,Accounts,AllocationList} from './LedgerLink';
 import type {Tracked} from './Kickoff';
 import {fixtureLabel} from './matchResults';
 
@@ -12,19 +13,20 @@ const stats=(rows:{stake:string;payout:string;state:string}[])=>{
   const paid=wins.reduce((n,t)=>n+Math.round(+t.payout*100),0)/100;
   return {wins:wins.length,paid,stakes};
 };
-export function Workspace({section,navigate,tracked,manual,sets,open,create,creating,pending}:{
-  section:Section;navigate:(s:Section)=>void;tracked:Tracked[];manual:Record<string,string>;
+export function Workspace({period,section,navigate,tracked,manual,sets,open,create,creating,pending}:{
+  period:Period;section:Section;navigate:(s:Section)=>void;tracked:Tracked[];manual:Record<string,string>;
   sets:number;open:number;create:()=>void;creating:boolean;pending:number;
 }){
  const link=useLink()!;
  const [search,find]=useState(''),[status,filter]=useState(''),[account,choose]=useState('');
  const [masked,hide]=useState(false);
  const overview=section==='overview';
- const attention=link.tickets.filter(t=>t.state.includes('queued')||t.state.includes('Review'));
- const rows=link.tickets.filter(t=>overview||((!status||t.state===status)&&(!account||account===t.account)));
+ const inRange=link.tickets.filter(t=>within(t.day,period));
+ const attention=inRange.filter(t=>t.state.includes('queued')||t.state.includes('Review'));
+ const rows=inRange.filter(t=>!!t.account).filter(t=>overview||((!status||t.state===status)&&(!account||account===t.account)));
  const {wins,paid,stakes}=stats(rows);
  const amount=(n:number)=>masked?'••••':cash(n);
- const fixtures=tracked.filter(({game:g})=>overview||[g.home,g.away,g.competition,g.sport].join(' ').toLowerCase().includes(search.toLowerCase()))
+ const fixtures=tracked.filter(t=>within(t.game.kickoff.slice(0,10),period)).filter(({game:g})=>overview||[g.home,g.away,g.competition,g.sport].join(' ').toLowerCase().includes(search.toLowerCase()))
     .sort((a,b)=>Number(!!a.game.outcome)-Number(!!b.game.outcome)||a.game.kickoff.localeCompare(b.game.kickoff));
  const fixtureTable=<div className="work-table">
    <table><thead><tr><th>Match</th><th>Kickoff</th><th>Score</th><th>Result</th></tr></thead><tbody>
@@ -41,7 +43,7 @@ export function Workspace({section,navigate,tracked,manual,sets,open,create,crea
  if(section==='slips')return null;
  return <>
   <div className="work-row">
-   <div><h2>{overview?'Betting overview':'Ledger activity'}</h2><small>{overview?'All linked bets · XAF':'Posted and pending transfers · XAF'}</small></div>
+   <div><h2>{overview?'Betting overview':'Betting accounts'}</h2><small>{overview?'Linked bets · XAF':'Posted and pending transfers · XAF'}</small></div>
    <button onClick={()=>hide(!masked)}>{masked?'Show amounts':'Hide amounts'}</button>
    {overview&&<button className="primary" onClick={create}>{creating?'Continue set':'＋ New set'}</button>}
    {!overview&&<>
@@ -49,11 +51,13 @@ export function Workspace({section,navigate,tracked,manual,sets,open,create,crea
     <select value={status} onChange={e=>filter(e.target.value)} aria-label="Status"><option value="">All statuses</option>{[...new Set(link.tickets.map(t=>t.state))].map(s=><option key={s}>{s}</option>)}</select>
    </>}
   </div>
+  {!overview&&link.enabled&&<><Accounts/>{!masked&&<AllocationList rows={inRange}/>}</>}
+  {overview&&inRange.some(t=>!t.account)&&<button onClick={()=>navigate('ledger')}>Assign placed bets · {inRange.filter(t=>!t.account).length}</button>}
   <div className="work-metrics">
-   <div><small>Posted stakes</small><strong>{amount(stakes)}</strong><small>{rows.length} linked slips</small></div>
+   <div><small>Posted stakes</small><strong>{amount(stakes)}</strong><small>{rows.length} linked amounts</small></div>
    <div><small>Win credits</small><strong>{amount(paid)}</strong><small>{wins} credited</small></div>
    <div><small>Net cash flow</small><strong className={paid<stakes?'bad':'good'}>{amount(paid-stakes)}</strong><small>Credits less stakes</small></div>
-   <div><small>Awaiting results</small><strong>{rows.filter(t=>t.state==='Pending').length}</strong><small>Placed slips</small></div>
+   <div><small>Awaiting results</small><strong>{rows.filter(t=>t.state==='Pending').length}</strong><small>Placed amounts</small></div>
   </div>
   {link.ready&&!link.enabled&&<p className="card">Ledger is not linked. You can still build slips and record results in Tools.</p>}
   {overview&&<>
@@ -68,10 +72,10 @@ export function Workspace({section,navigate,tracked,manual,sets,open,create,crea
   <section className="card"><div className="work-row"><h3>{overview?'Recent bets':'Linked bets · '+rows.length}</h3>{overview&&<button onClick={()=>navigate('ledger')}>All transfers →</button>}</div>
   <div className="work-table"><table><thead><tr><th>Account / ticket</th><th>Date</th><th>Stake</th><th>Payout</th><th>Status</th></tr></thead>
   <tbody>{(overview?rows.slice(0,5):rows).map(t=><tr key={t.id}>
-    <td><b>{link.accounts.find(a=>a.id===t.account)?.name||'Account unavailable'}</b><small>{t.id.slice(0,12)} · {t.flows} flow{t.flows===1?'':'s'}</small></td>
+    <td><b>{link.accounts.find(a=>a.id===t.account)?.name||'Account unavailable'}</b><small>{t.id.slice(0,12)} · {t.flow?'Flow '+t.flow:t.flow===0?'Whole slip':'Legacy slip'}</small></td>
     <td>{t.day}</td><td>{amount(+t.stake)}</td><td>{amount(+t.payout)}<small>{t.state==='WIN recorded'?'Credited':'Potential'}</small></td>
     <td><span className={'work-tag '+(t.state==='WIN recorded'?'paid':attention.includes(t)?'attention':'')}>{t.state}</span></td>
-  </tr>)}</tbody></table>{!rows.length&&<p>No linked bets in this view. Select a Ledger account on a slip set, then mark the bets you placed.</p>}</div></section>
+  </tr>)}</tbody></table>{!rows.length&&<p>No linked bets in this view. Mark bets placed, then assign them to a betting account.</p>}</div></section>
  </>;
 }
 export function ResultArchive({outcomes}:{outcomes:Record<string,string>}){

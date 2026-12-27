@@ -85,7 +85,7 @@ export interface SlipResult {
     /** Last multiplier selected while tracking this slip's payout flow. */
     flowMultiplier?: number;
     /** Each entry is the amount physically staked at that multiplier. */
-    flowEntries?: { multiplier: number; amount: number }[];
+    flowEntries?: { multiplier: number; amount: number; placedAt?: number }[];
     events: { match: string; matchId?: string; event: string; multiplier: number; bonusMatch?: boolean }[];
   }[];
     filterOutput?: {

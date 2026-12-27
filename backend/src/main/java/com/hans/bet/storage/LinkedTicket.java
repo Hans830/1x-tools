@@ -12,6 +12,11 @@ public class LinkedTicket {
     public String ownerId;
     public String subject;
     public UUID accountId;
+    public Long placedOrder;
+    public Integer flowNumber;
+    public Integer correction;
+    public Boolean adjusting;
+    @Column(columnDefinition="text") public String rate;
     public String setId;
     public int slipNumber;
     public LocalDate placedDay;
