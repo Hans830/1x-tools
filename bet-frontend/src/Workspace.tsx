@@ -1,3 +1,4 @@
+import {ledgerChart} from './ledgerChart'
 import { Reveal } from './Reveal';
 import type { Ticket } from './LedgerLink';
 import { useState } from 'react';
@@ -242,6 +243,7 @@ export function Workspace({
                 <tr key={t.id}>
                   <td>
                     <b>{link.accounts.find((a) => a.id === t.account)?.name || 'Account unavailable'}</b>
+                    {t.account&&<a href={ledgerChart(t,period)} target="_blank" rel="noopener noreferrer">Chart in Ledger{period.from?'':' · placement day'}</a>}
                     <small>
                       {t.id.slice(0, 12)} ·{' '}
                       {t.flow ? 'Flow ' + t.flow : t.flow === 0 ? 'Whole slip' : 'Legacy slip'}

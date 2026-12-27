@@ -1,0 +1,47 @@
+/* Hans UI 1.0 shared tokens and floating surfaces */
+:root{--ui-page:#f5f7fb;--ui-card:#fff;--ui-text:#17233c;--ui-muted:#626e87;--ui-soft:#edf2ff;--ui-border:#dfe6f2;--ui-focus:#4668e8}
+[data-ui-surface]{box-sizing:border-box;min-width:0!important;min-height:0!important;max-width:var(--ui-w,100dvw)!important;max-height:var(--ui-h,100dvh)!important;overflow:auto;overscroll-behavior:contain}
+[data-ui-surface]>.panel-heading{touch-action:none}
+[data-ui-surface] :focus-visible,.period-picker :focus-visible,.i1-reveal:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
+.i1-reveal{cursor:pointer;white-space:nowrap}
+@media(prefers-color-scheme:dark){
+ :root:root{color-scheme:dark;--ui-page:#0d1421;--ui-card:#172235;--ui-text:#edf3ff;--ui-muted:#b1bfd6;--ui-soft:#243551;--ui-border:#374861;--ui-focus:#90b3ff;
+ --bg:var(--ui-page);--navy:var(--ui-text);--text:var(--ui-text);--panel:var(--ui-card);--card:var(--ui-card);--soft:var(--ui-soft);--muted:var(--ui-muted);--line:var(--ui-border);--green:#67dfb2;--good:#67dfb2;--red:#ff99a7;--bad:#ff99a7;--blue:#85acff;--accent-soft:var(--ui-soft);
+ color:var(--ui-text);background:var(--ui-page)}
+ body,body .app-shell,body .main-area,body .content-area,body .work-main,body .flow6{color:var(--ui-text);background:var(--ui-page)}
+ body :is(.panel,.card,.auth-card,.modal,.account-modal,.sync-modal,.profile-list,.record-menu,.work-menu,.mobile-nav,.sidebar,.topbar,.work-nav,.app-header,.metric-card,.block6,.card8,.activity-drawer,.activity-detail-modal,.transaction-type-options,.account-picker,.overview-menu-popup,.overview-filter-popup,.period-picker,.pick-period,.period-track,.record-controls,.compact-record,.date4,.panel-heading,.chart6,.stat-coverage,.preview-notice,.login-card,.work-header,.work-sidebar,.drawer,.sheet,.popover,.work-bar,.transaction-type-picker,.batch-preview,.review-batch,.edit-switch,.slip-card,.work-bottom,.toolbar){
+  background:var(--ui-card)!important;color:var(--ui-text)!important;border-color:var(--line)!important}
+ body :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea,option,.secondary,.icon-button,.record-menu button,.period-picker button,.date-chip,.period-icon,.metric-icon,.account-quick-pane,.selected-account,.transaction-type-options button,.account-option,.card-guide,.panel-symbol,.bonus-example,th,tfoot,.work-menu button,.activity-filter-panel,.activity-day-header,.transaction-type-picker button,.peek4 button,.flow6 button:not(.primary),.block6 label){
+  background-color:var(--ui-soft)!important;color:var(--ui-text)!important;border-color:var(--line)!important}
+ body :is(.primary,.period-picker button[aria-pressed=true],.flow6 button[aria-pressed=true],.selected-account,.record-menu button:hover){background:#3555bc!important;color:#fff!important}
+ body :is(h1,h2,h3,h4,.brand,.profile,.account-name,.compact-form label,.recent-main,.record-controls,.summary-table,.activity-transaction-main,.activity-transaction-main b,.activity-transaction-main strong,.amount-date-row label,.compact-cell,.work-title,.account-row,.record-menu button,.entry-composer label){color:var(--ui-text)!important}
+ body :is(.muted,small,.metric-head,.nav-item,.nav-caption,.eyebrow,.connection,.sync-pill,.snapshot-foot,.compact-record time){color:var(--ui-muted)!important}
+ body :is(a,.text-button,.overview-account-link,.record-balance,.card-guide summary){color:var(--ui-focus)!important}
+ body :is(.active.nav-item,.nav-item.selected,.sync-pill,.summary-table tfoot td,.summary-table tr:hover,.mobile-nav button,.selected-account-row button,.profile-list>button,.record-tag-info,.overview-filter-button,.recent-row,.account-row,.snapshot-row,.account-card,.work-menu a){background:var(--ui-soft)!important;color:var(--ui-text)!important}
+ body :is(.activity-transaction,.compact-cell,tbody tr,td){background-color:transparent;border-color:var(--line)}
+ body [data-review=verified]{background:#123e36!important}
+ body [data-review=pending]{background:#302b50!important}
+ body [data-review=modified]{background:#53391f!important}
+ body [data-review=sync]{background:#193953!important}
+ body .app-shell .activity-panel [data-attention=yes],body [data-attention=yes]{background:#592937!important;color:#fff!important;box-shadow:inset 4px 0 #ff91a4}
+ body .app-shell .activity-panel [data-deleting=true]{background:#354359!important;color:var(--ui-text)!important}
+ body :is(.expense,.negative,.bad,.danger-icon,.danger-button,.error,[data-negative=true] .record-balance,[data-negative=true] .record-balance span){color:var(--red)!important}
+ body :is(.income,.positive,.good){color:var(--green)!important}
+ body .flow6 svg text{fill:var(--ui-text)}
+ body .flow6 svg line{stroke:var(--ui-border)}
+}
+@media(prefers-color-scheme:dark){
+ body :is(.activity-side-panel,.activity-controls,.activity-timeline,.grouping-control,.multi-filter-popover,.var8,.ret8,.cards8 code,.modes6,.work-top,.work-metrics>div,.work-actions button,.work-bottom,.work-table,.work-tag,.review-info,.review-footer,.compact-choice,.activity-viewport,.activity-detail,.activity-summary,.transaction-type-options,.account-picker,.account-option,.review-gap,.activity-day,.activity-toolbar,.selected-account,.date-boundary label,.account-panel,.lock-card,.record-activity-modal,.transaction-detail){
+   color:var(--ui-text)!important;background:var(--ui-card)!important;border-color:var(--ui-border)!important
+ }
+ body :is(.activity-side-panel,.activity-controls,.work-top,.review-tabs,.work-actions,.work-table,.work-menu) :is(button:not(.primary),summary,.selected),body .work-shell button:not(.primary,[aria-current=page],.work-user),body .flow6 .var8,body .flow6 .ret8{
+   background:var(--ui-soft)!important;color:var(--ui-text)!important;border-color:var(--ui-border)!important
+ }
+ body :is(.activity-transaction-date,.activity-transaction-kind,.entry-composer label span,.card-guide summary,.flow6 summary,.flow6 code,.flow6 p,.flow6 .num6,.work-metrics strong,.work-actions strong,.review-panel label,.app-shell .metric-head,.work-body label,.work-shell main td,.period-picker label){color:var(--ui-text)!important}
+ body .activity-panel .activity-transaction[data-attention=yes],body .compact-cell[data-attention=yes],body .activity-transaction[data-attention=yes]{background:#592937!important;color:var(--ui-text)!important;box-shadow:inset 4px 0 #ff91a4}
+ body :is(.record-menu button,.work-shell button,.activity-side-panel button):hover{background-color:#385078!important}
+ body :is(.work-body .bad,.work-shell main td.bad,.negative,.activity-panel [data-negative=true] .record-balance){color:var(--red)!important}
+ body :is(.work-body .good,.work-shell main td.good){color:var(--green)!important}
+ body .work-tag.attention{background:#553725!important;color:#ffdca1!important}
+ body :is(.flow6,.activity-panel,.work-body) :is(input,textarea)::placeholder{color:var(--ui-muted);opacity:1}
+}

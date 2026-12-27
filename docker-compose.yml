@@ -73,7 +73,10 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./bet-frontend
+    build:
+      context: ./bet-frontend
+      args:
+        VITE_LEDGER_URL: ${VITE_LEDGER_URL:-https://1x-ledger.tailf012bf.ts.net/}
     network_mode: "service:tailscale"
     depends_on:
       tailscale:

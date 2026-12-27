@@ -29,9 +29,15 @@ class AllocationTest {
         var b=UUID.randomUUID();
         var json=new ObjectMapper().findAndRegisterModules();
         var posts=new ArrayList<JsonNode>();
+        var facts=new ArrayList<JsonNode>();
         var service=new LedgerLink("s".repeat(32),json,auth,selections,tickets,fixtures,changes){
             @Override JsonNode call(String path,Object body){
                 if(path.startsWith("accounts"))return json.valueToTree(List.of(Map.of("id",a,"canEdit",true),Map.of("id",b,"canEdit",true)));
+                if(path.equals("facts")){
+                    JsonNode info=json.valueToTree(body);facts.add(info);
+                    return json.valueToTree(Map.of("matched",info.path("won").asBoolean()?2:1));
+                }
+                assertEquals("post",path);
                 posts.add(json.valueToTree(body));
                 return json.valueToTree(Map.of("status","ACCEPTED"));
             }
@@ -57,6 +63,9 @@ class AllocationTest {
         fixtures.saveAndFlush(game);
         service.retry();service.retry();
         assertEquals(4,posts.size());
+        assertEquals(4,facts.size());
+        assertTrue(facts.getLast().path("details").asText().contains("Home win"));
+        assertTrue(facts.getLast().path("won").asBoolean());
         assertEquals("150.00",posts.get(2).get("amounts").get(0).asText());
         assertEquals("200.00",posts.get(3).get("amounts").get(0).asText());
         var current=service.history(req).stream().filter(t->t.flow()==1).findFirst().orElseThrow();

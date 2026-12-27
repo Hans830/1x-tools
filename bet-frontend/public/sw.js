@@ -1,15 +1,16 @@
-const CACHE = 'bet-tools-shell-v11';
+const CACHE = 'bet-tools-shell-v13';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then(async (cache) => {
     await cache.addAll(SHELL);
     const response = await fetch('/index.html');
+    if (!response.ok) throw new Error('Shell unavailable');
     const html = await response.text();
     const assets = [...html.matchAll(/(?:src|href)="([^\"]+\.(?:js|css))"/g)].map((match) => match[1]).filter(Boolean);
     await cache.addAll(assets);
-  }).catch(() => undefined));
-  self.skipWaiting();
+    await self.skipWaiting();
+  }));
 });
 
 self.addEventListener('activate', (event) => {
@@ -24,8 +25,10 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).then((response) => {
-      const copy = response.clone();
-      void caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+      if (response.ok) {
+        const copy = response.clone();
+        void caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+      }
       return response;
     }).catch(async () => (await caches.match('/index.html')) ?? Response.error()));
     return;

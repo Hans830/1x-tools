@@ -16,7 +16,7 @@
 .pick-period button {
   text-transform: capitalize;
 }
-.period-picker input:not([type='range']) {
+.period-picker input:not([type="range"]) {
   min-width: 0;
   padding: 5px;
   border: 1px solid var(--line);
@@ -29,7 +29,7 @@
   gap: 5px;
   align-items: center;
 }
-.period-picker input[type='number'] {
+.period-picker input[type="number"] {
   max-width: 62px;
 }
 .period-track {
@@ -97,11 +97,48 @@
   font-size: 12px;
 }
 
-.pick-period,.period-track{display:flex;align-items:center}
-.period-picker .pick-period button,.period-picker .period-track button{font-weight:650;font-size:12px;padding:7px;border:0;border-radius:8px;color:#4b6082;background:transparent;cursor:pointer}
-.period-picker .pick-period [aria-pressed=true]{background:white;color:#3155ca;box-shadow:0 1px 5px #1a356023}
-.period-picker .period-track button{display:inline-flex;align-items:center;background:#edf2ff;justify-content:center}
-.period-picker .date4 input{margin:0;max-width:100%}
-.period-picker .period-track{display:flex;align-items:center;gap:4px;flex:none;min-width:0;max-width:100%}
-.period-picker .date4{margin:0}
-.period-picker small:empty{display:none}
+.pick-period,
+.period-track {
+  display: flex;
+  align-items: center;
+}
+.period-picker .pick-period button,
+.period-picker .period-track button {
+  font-weight: 650;
+  font-size: 12px;
+  padding: 7px;
+  border: 0;
+  border-radius: 8px;
+  color: #4b6082;
+  background: transparent;
+  cursor: pointer;
+}
+.period-picker .pick-period [aria-pressed="true"] {
+  background: white;
+  color: #3155ca;
+  box-shadow: 0 1px 5px #1a356023;
+}
+.period-picker .period-track button {
+  display: inline-flex;
+  align-items: center;
+  background: #edf2ff;
+  justify-content: center;
+}
+.period-picker .date4 input {
+  margin: 0;
+  max-width: 100%;
+}
+.period-picker .period-track {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.period-picker .date4 {
+  margin: 0;
+}
+.period-picker small:empty {
+  display: none;
+}

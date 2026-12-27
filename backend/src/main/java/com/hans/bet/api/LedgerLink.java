@@ -249,7 +249,42 @@ public class LedgerLink {
                 var rows=tickets.findAllByOwnerIdOrderByPlacedDayDesc(owner);
                 rows.sort(Comparator.comparingLong(t->t.placedOrder==null?0:t.placedOrder));
                 for(var t:rows)if(t.accountId!=null)settle(t,results);
+                publishFacts(owner,rows,results);
             }catch(Exception e){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Ledger sync deferred: {}",e.getClass().getSimpleName());}
+        }
+    }
+    // Publish only after financial processing. A missing statistics service must
+    // never turn a successful debit or credit into a failed placement.
+    private final Map<UUID,String> sentFacts=new HashMap<>();
+    void publishFacts(String owner,List<LinkedTicket> rows,Results results)throws Exception{
+        var games=new HashMap<String,JsonNode>();
+        for(var f:fixtures.findAllByOwnerIdOrderByKickoffDesc(owner))games.put(f.resultKey,json.readTree(f.snapshot));
+        int sent=0;
+        for(var t:rows){
+            if(t.accountId==null||!t.debited||Boolean.TRUE.equals(t.adjusting))continue;
+            var d=json.readValue(t.details,Details.class);
+            var info=json.createObjectNode();
+            info.put("set",t.setId).put("slip",t.slipNumber).put("flow",t.flowNumber==null?0:t.flowNumber)
+                .put("state",t.state).put("multiplier",t.rate).put("payout",d.payout());
+            var events=info.putArray("events");
+            for(var p:d.picks()){
+                var event=events.addObject().put("key",p.key()).put("pick",p.outcome())
+                    .put("manual",results.manual().containsKey(p.key()))
+                    .put("result",results.manual().getOrDefault(p.key(),results.feed().get(p.key())));
+                if(games.containsKey(p.key()))event.set("match",games.get(p.key()));
+            }
+            info.put("credited",t.credited).put("stakes",d.stakes().size());
+            String data=json.writeValueAsString(info);
+            String stamp=UUID.nameUUIDFromBytes(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            if(data.length()>200000){
+                data=json.createObjectNode().put("unavailable","Ticket detail exceeds the sync limit").toString();
+                stamp="oversized";
+            }
+            if(stamp.equals(sentFacts.get(t.id)))continue;
+            var answer=call("facts",Map.of("subject",t.subject,"ticket",t.id,"account",t.accountId,
+                "stakes",d.stakes().size(),"won",t.credited,"details",data));
+            if(answer.path("matched").asInt()==d.stakes().size()+(t.credited?1:0))sentFacts.put(t.id,stamp);
+            if(++sent>=25)break;
         }
     }
 }
